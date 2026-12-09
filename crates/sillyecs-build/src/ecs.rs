@@ -212,6 +212,9 @@ pub enum EcsError {
     SystemDependsOnItself(String),
     #[error("System {1} requires state '{0}' which is not defined.")]
     MissingStateInSystem(String, String),
+    /// Phase `phase` uses state `state`, which is not declared in the top-level `states` list.
+    #[error("Phase '{phase}' requires state '{state}' which is not defined.")]
+    MissingStateInPhase { phase: String, state: String },
     #[error("State '{0}' is defined multiple times.")]
     StateDefinedMultipleTimes(String),
     #[error(
@@ -448,7 +451,8 @@ impl Ecs {
         Ok(())
     }
 
-    /// Ensures that no phase combines `manual` with a setting only the frame loop honours.
+    /// Ensures that no phase combines `manual` with a setting only the frame loop honours,
+    /// and that every phase `states` entry names a declared state.
     ///
     /// Runs on the deserialized input, before [`SystemPhase::finish`] derives
     /// [`SystemPhase::fixed`], so the raw `fixed_input` is checked instead.
@@ -457,7 +461,23 @@ impl Ecs {
     ///
     /// - [`EcsError::ManualFixedPhase`] if a manual phase also sets `fixed`.
     /// - [`EcsError::ManualOnRequestPhase`] if a manual phase also sets `on_request`.
+    /// - [`EcsError::MissingStateInPhase`] if a phase uses a state that is not declared.
     pub(crate) fn ensure_phase_consistency(&self) -> Result<(), EcsError> {
+        for phase in &self.phases {
+            for state in &phase.states {
+                if !self
+                    .states
+                    .iter()
+                    .any(|ecs_state| ecs_state.name.eq(&state.name))
+                {
+                    return Err(EcsError::MissingStateInPhase {
+                        phase: phase.name.type_name_raw.clone(),
+                        state: state.name.type_name_raw.clone(),
+                    });
+                }
+            }
+        }
+
         for phase in self.phases.iter().filter(|phase| phase.manual) {
             if phase.fixed_input != FixedTiming::None {
                 return Err(EcsError::ManualFixedPhase(phase.name.type_name_raw.clone()));
