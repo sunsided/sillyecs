@@ -32,15 +32,19 @@ Started as a silly little ECS implementation, strives to be more.
 
 ## Features
 
-`sillyecs` generates a fully monomorphized ECS at build time from a YAML schema. There is no
+`sillyecs` generates a fully monomorphized ECS at build time from a configuration file
+(YAML, or [NOVA](#nova-configuration) with the `nova` feature). There is no
 type-erased component storage, no dynamic dispatch in the hot path, and no runtime registration.
 The runtime crate is intentionally tiny; nearly all behavior lives in the code that is generated
 into your project.
 
-- **Compile-time codegen.** A YAML schema describes components, archetypes, systems, phases,
-  worlds, and user states. `sillyecs-build` validates it (duplicate components, undefined
-  references, cyclic system dependencies, archetype coverage, …) and emits strongly-typed Rust
-  via Jinja2 templates.
+- **Build-script codegen, no macros.** `sillyecs-build` runs in your `build.rs`, reruns only when
+  the configuration changes, and writes plain Rust you can read in `OUT_DIR`. The configuration
+  describes components, archetypes, views, systems, phases, worlds, and user states.
+  `sillyecs-build` validates it (duplicate names, undefined references, cyclic system
+  dependencies, archetype coverage, …) and emits strongly-typed Rust
+  via [MiniJinja](https://crates.io/crates/minijinja) templates. Every generated item starts with
+  a `// from ecs config: <kind> <name>` comment that points back to its configuration entry.
 - **Archetype storage in Struct-of-Arrays layout.** Each archetype keeps a `Vec<EntityId>` and one
   `Vec<C>` per component, so systems iterate over contiguous component slices and stay
   cache-friendly.
@@ -54,12 +58,16 @@ into your project.
   `cargo:warning`; two systems that each read what the other writes count as such a cycle.
   Two systems that share only resources they both write run in alphabetical name order. Systems with `lookup` count as reading every
   component; `reads` entries count as reads of the components they list. Within-group order is also sorted by name, so scheduling is independent of the order
-  in which systems appear in YAML; only renaming a system affects it. Contradictory `run_after`
+  in which systems appear in the configuration; only renaming a system affects it. Contradictory `run_after`
   edges (a cycle) and cross-phase `run_after` edges are rejected at build time, the former with
   the full offending path.
 - **Sequential and Rayon-parallel execution paths.** Every phase gets both
   `apply_system_phase_X()` and `par_apply_system_phase_X()` variants, unless the world sets
   `parallel: false`.
+- **Multiple worlds.** A configuration can declare several worlds; each stores only its own
+  archetypes and runs only the systems, phases and states they need.
+- **Stateless and infallible systems.** `stateless: true` generates a system's data struct and
+  factory impl; `fallible: false` drops the `Error` type from its hooks.
 - **Rich phase lifecycle.** Each system exposes `is_ready` → `on_begin_phase` → optional
   `preflight` → `apply_single`/`apply_many`/`apply_all` → optional `postflight` → `on_end_phase`,
   with phase-level `on_begin_phase`/`on_end_phase` events on top.
@@ -73,14 +81,19 @@ into your project.
   Each fixed phase gets a `<phase>_alpha()` world method (e.g. `fixed_update_alpha()`) that
   returns the leftover accumulator time as a `0.0..1.0` fraction of the step, for render
   interpolation.
-- **Deferred world commands.** Spawn, despawn, and user-defined commands flow through any queue
-  implementing the runtime `CommandSender`/`CommandReceiver` traits. Commands are drained before and after
+- **Deferred world commands.** Spawn, despawn, and user-defined commands flow through the
+  runtime's `CommandQueue`, or any queue implementing the `CommandSender`/`CommandReceiver` traits.
+  Failed queued spawns and despawns are logged via `tracing` and dropped. Commands are drained before and after
   each phase, not between systems.
 - **`NonZeroU64` IDs.** `ArchetypeId`, `SystemId`, `WorldId`, and `EntityId` are niche-optimized
   enums with `const` value tables and `Display` impls.
 - **Cross-archetype component iteration.** For every component, generated traits
   (`IterXComponents`, `IterMutXComponents`, `IterXEntities`) yield flat iterators over every
   archetype that carries it.
+- **Cross-archetype reads.** A system's `reads` entries hand it read-only column slices of other
+  archetypes, or of the other rows of the archetype it iterates.
+- **Singleton archetypes.** `singleton: true` limits an archetype to one entity per world, with a
+  fallible spawn and a direct `world.<archetype>()` accessor.
 - **Archetype component views.** A `views:` block names a fixed subset of components shared
   across multiple archetypes. The build crate auto-resolves which archetypes qualify (any whose
   component set is a superset of the view). Generated `ViewAccess` / `ViewAccessMut` traits expose
@@ -146,7 +159,7 @@ fn main() -> eyre::Result<()> {
 }
 ```
 
-Define your ECS components and systems in a YAML file:
+Define your ECS components and systems in a YAML file (or in [NOVA](#nova-configuration)):
 
 ```yaml
 # ecs.yaml
@@ -365,7 +378,7 @@ If every system of a world is stateless, any value works as the factory, e.g. `M
 
 ### Multiple Worlds
 
-An `ecs.yaml` can declare more than one world. Each world gets only what its archetypes need:
+A configuration can declare more than one world. Each world gets only what its archetypes need:
 
 - It stores only the archetypes listed under its `archetypes`.
 - It runs a system only if the system iterates one of those archetypes. The system skips the
@@ -594,7 +607,7 @@ elapsed time, and the phase runs once per full step in the accumulator. Dependin
 time, it runs several times in a frame or not at all.
 
 Don't hardcode the step length (e.g. `1.0 / 60.0`) in your systems; it would drift from the
-schema. The generated `SystemPhase` carries it as constants per fixed phase:
+configuration. The generated `SystemPhase` carries it as constants per fixed phase:
 
 ```rust
 let dt: f32 = SystemPhase::FIXED_UPDATE_SECS; // 1/60 for `fixed: 60 Hz`
