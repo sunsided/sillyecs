@@ -1,7 +1,7 @@
 # The sillyecs ECS configuration, for `EcsCode::generate_nova`.
 # Fields have no defaults here: absent fields take the defaults of the Rust model.
 # Unlike YAML, names must be unique and not empty (`@key`, `@len`).
-@schema sillyecs@1.2.0
+@schema sillyecs@1.3.0
 @root Ecs
 
 # A type name, e.g. `Position` or `FixedUpdate`.
@@ -45,6 +45,8 @@ record World:
   description?: string?
   # Whether the world takes a user command type; `true` when absent.
   user_commands?: bool
+  # Whether the world gets the Rayon phase runners; `true` when absent.
+  parallel?: bool
   archetypes: list<Name>
 
 # The use of a state by a system or phase, per hook.

@@ -55,7 +55,8 @@ into your project.
   edges (a cycle) and cross-phase `run_after` edges are rejected at build time, the former with
   the full offending path.
 - **Sequential and Rayon-parallel execution paths.** Every phase gets both
-  `apply_system_phase_X()` and `par_apply_system_phase_X()` variants.
+  `apply_system_phase_X()` and `par_apply_system_phase_X()` variants, unless the world sets
+  `parallel: false`.
 - **Rich phase lifecycle.** Each system exposes `is_ready` → `on_begin_phase` → optional
   `preflight` → `apply_single`/`apply_many`/`apply_all` → optional `postflight` → `on_end_phase`,
   with phase-level `on_begin_phase`/`on_end_phase` events on top.
@@ -237,6 +238,7 @@ systems:
 
 worlds:
   - name: Main
+    parallel: true     # optional: generate the `par_apply_*` phase runners; defaults to true
     archetypes:
       - Particle
       - Player
@@ -319,7 +321,7 @@ EcsCode::generate_nova(BufReader::new(file))?.write_files()?;
 
 ```
 # ecs.nova
-@schema sillyecs@1.2.0
+@schema sillyecs@1.3.0
 
 components:
   - name: Position
@@ -367,6 +369,19 @@ An `ecs.yaml` can declare more than one world. Each world gets only what its arc
   runs in every world, for its phase events. With one world, the world runs every phase.
 - Its `<World>States` holds the states its systems use, plus the states its phases pass to the
   phase events. A world that needs no state has no `states` field and no `states` argument.
+
+Set `parallel: false` on a world to leave out its Rayon phase runners, `par_apply_system_phases`
+and `par_apply_system_phase_*`, and keep only the sequential ones. The parallel runners cost
+compile time even when nothing calls them: in one measured game, they were 7% of the generated
+lines but made `cargo check` of the generated crate 17% slower (see
+[#85](https://github.com/sunsided/sillyecs/issues/85)).
+
+```yaml
+worlds:
+  - name: Main
+    parallel: false
+    archetypes: [Particle]
+```
 
 ### Cross-Archetype Reads
 

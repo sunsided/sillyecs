@@ -270,7 +270,7 @@ pub fn smoke() {
     let _view_mut: Option<MovableViewMut<'_>> = world.get_movable_view_mut(id);
 
     // The second world holds only `Particle` and has no states (issue #104).
+    // It sets `parallel: false`, so it has only the sequential runner (issue #118).
     let mut sim: SimWorld<NoOpPhaseEvents, CommandQueue> = SimWorld::new(&factory, CommandQueue::new());
     sim.apply_system_phases();
-    sim.par_apply_system_phases();
 }

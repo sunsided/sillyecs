@@ -976,3 +976,80 @@ systems:
     let single = generate("worlds:\n  - name: Main\n    archetypes: [Particle]\n");
     assert!(single.contains("fn apply_system_phase_render("));
 }
+
+/// Generates the world code for a world with two systems in a manual, an on-request and a
+/// fixed phase, with the given `parallel` line.
+fn world_with_parallel(parallel: &str) -> String {
+    let yaml = format!(
+        r#"
+components:
+  - name: Position
+  - name: Velocity
+archetypes:
+  - name: Particle
+    components: [Position, Velocity]
+worlds:
+  - name: Main
+    {parallel}
+    archetypes: [Particle]
+phases:
+  - name: Render
+    manual: true
+  - name: Update
+    on_request: true
+  - name: Physics
+    fixed: 60Hz
+systems:
+  - name: Move
+    phase: Update
+    outputs: [Position]
+  - name: Push
+    phase: Update
+    outputs: [Velocity]
+  - name: Draw
+    phase: Render
+    inputs: [Position]
+  - name: Step
+    phase: Physics
+    outputs: [Velocity]
+"#
+    );
+
+    EcsCode::generate(BufReader::new(yaml.as_bytes()))
+        .expect("Failed to build ECS")
+        .world
+}
+
+/// A world gets the Rayon phase runners by default and with `parallel: true`.
+#[test]
+fn parallel_runners_are_generated_by_default() {
+    for code in [
+        world_with_parallel(""),
+        world_with_parallel("parallel: true"),
+    ] {
+        assert!(code.contains("pub fn par_apply_system_phases("));
+        assert!(code.contains("pub fn par_apply_system_phase_render("));
+        assert!(code.contains("fn par_apply_system_phase_update("));
+        assert!(code.contains("fn par_apply_system_phase_physics("));
+        assert!(code.contains("rayon::scope"));
+    }
+}
+
+/// `parallel: false` leaves out the Rayon phase runners and every doc link to them (issue
+/// #118). The sequential runners stay.
+#[test]
+fn parallel_false_omits_the_parallel_runners() {
+    let code = world_with_parallel("parallel: false");
+
+    assert!(!code.contains("fn par_apply_"), "parallel runner generated");
+    assert!(!code.contains("rayon::"), "Rayon still used");
+    assert!(
+        !code.contains("Self::par_apply"),
+        "doc link to a missing runner"
+    );
+    assert!(!code.contains("self.par_apply"), "call of a missing runner");
+    assert!(code.contains("pub fn apply_system_phases("));
+    assert!(code.contains("pub fn apply_system_phase_render("));
+    assert!(code.contains("fn apply_system_phase_update("));
+    assert!(code.contains("fn apply_system_phase_physics("));
+}

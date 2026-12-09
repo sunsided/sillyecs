@@ -23,6 +23,12 @@ pub struct World {
     /// [`Infallible`](core::convert::Infallible), so the user writes none (and can't write one).
     #[serde(default = "default_user_commands")]
     pub user_commands: bool,
+    /// Whether the generator emits the Rayon phase runners `par_apply_system_phases` and
+    /// `par_apply_system_phase_*` for the world. Defaults to `true`. Set it to `false` when the
+    /// game calls only the sequential runners: the parallel runners cost compile time even when
+    /// nothing calls them.
+    #[serde(default = "default_parallel")]
+    pub parallel: bool,
     #[serde(skip_serializing, rename(deserialize = "archetypes"))]
     pub archetypes_refs: Vec<ArchetypeRef>,
     #[serde(skip_deserializing)]
@@ -65,6 +71,11 @@ fn is_used(access: Option<AccessType>) -> bool {
 
 /// The default of [`World::user_commands`]: worlds take user commands unless they opt out.
 const fn default_user_commands() -> bool {
+    true
+}
+
+/// The default of [`World::parallel`]: worlds get the parallel phase runners unless they opt out.
+const fn default_parallel() -> bool {
     true
 }
 
