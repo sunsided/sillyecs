@@ -95,6 +95,7 @@ impl EcsCode {
     /// Checks the parsed ECS configuration and renders the code from it.
     fn from_ecs(mut ecs: Ecs) -> Result<EcsCode, EcsError> {
         ecs.ensure_state_consistency()?;
+        ecs.ensure_unique_phase_names()?;
         ecs.ensure_component_consistency()?;
         ecs.ensure_distinct_archetype_components()?;
         ecs.ensure_phase_consistency()?;
