@@ -97,3 +97,35 @@ fn fixed_alpha_reports_the_step_remainder() {
         assert!(remainder <= elapsed, "remainder {remainder} above the elapsed {elapsed}");
     }
 }
+
+/// Regression for issue #92: phase hooks overwrite the frame timing in the context, so a manual
+/// phase run between two frames made the next frame's delta reach back to that phase's
+/// previous start, here the world's creation. The fixed-step accumulator must only ever add the
+/// time between two frame starts.
+#[test]
+fn fixed_accumulator_adds_only_the_frame_delta() {
+    /// Runs a frame, sequentially or in parallel.
+    type Frame = fn(&mut MainWorld<NoOpPhaseEvents, CommandQueue>);
+
+    const FRAMES: [(Frame, Frame); 2] = [
+        (MainWorld::apply_system_phases, MainWorld::apply_system_phase_render),
+        (MainWorld::par_apply_system_phases, MainWorld::par_apply_system_phase_render),
+    ];
+
+    for (run_frame, run_render) in FRAMES {
+        let mut world = world();
+
+        // Older than the first frame; with the bug, it leaked into the second frame's delta.
+        std::thread::sleep(std::time::Duration::from_millis(8));
+
+        let before = std::time::Instant::now();
+        run_frame(&mut world);
+        run_render(&mut world);
+        run_frame(&mut world);
+        let elapsed = before.elapsed().as_secs_f32();
+
+        // The remainder never exceeds the delta added, which fits between `before` and now.
+        let remainder = world.fixed_update_alpha() * SystemPhase::FIXED_UPDATE_SECS;
+        assert!(remainder <= elapsed, "remainder {remainder} above the elapsed {elapsed}");
+    }
+}
