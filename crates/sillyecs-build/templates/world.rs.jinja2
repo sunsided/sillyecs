@@ -333,6 +333,7 @@ impl AsMut<{{ system.data_type }}> for {{ world.name.type }}Systems {
 }
 {%- endfor %}
 {%- for archetype in world.archetypes %}
+{%- if not archetype.singleton %}
 
 /// Spawns an entity into the world.
 {{ lint_allows }}
@@ -353,6 +354,7 @@ impl<E, Q> Spawn<{{ archetype.name.raw }}EntityComponents> for {{ world.name.typ
         self.spawn_{{ archetype.name.field}}(data)
     }
 }
+{%- endif %}
 {%- endfor %}
 
 #[allow(dead_code)]
@@ -496,11 +498,18 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
     {%- for archetype in world.archetypes %}
 
     /// Spawn a new `{{ archetype.name.raw }}` entity into the world given its [`{{ archetype.name.raw }}EntityData`].
+    {%- if archetype.singleton %}
+    ///
+    /// # Errors
+    ///
+    /// `{{ archetype.name.raw }}` is a singleton archetype: returns [`::sillyecs::SingletonExists`]
+    /// if it already holds its entity.
+    {%- endif %}
     #[inline]
     pub fn spawn_{{ archetype.name.field }}<Entity>(
         &mut self,
         {{ archetype.name.field }}: Entity
-    ) -> ::sillyecs::EntityId
+    ) -> {% if archetype.singleton %}Result<::sillyecs::EntityId, ::sillyecs::SingletonExists>{% else %}::sillyecs::EntityId{% endif %}
     where
         Entity: Into<{{ archetype.name.raw }}EntityComponents>
     {
@@ -513,12 +522,25 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
     }
 
     /// Spawn a new `{{ archetype.name.raw }}` entity into the world.
+    {%- if archetype.singleton %}
+    ///
+    /// # Errors
+    ///
+    /// `{{ archetype.name.raw }}` is a singleton archetype: returns [`::sillyecs::SingletonExists`]
+    /// if it already holds its entity.
+    {%- endif %}
     pub fn spawn_{{ archetype.name.field }}_with(
         &mut self,
         {%- for component_name in archetype.components %}
         {{component_name.field}}: {{ component_name.type }},
         {%- endfor %}
-    ) -> ::sillyecs::EntityId {
+    ) -> {% if archetype.singleton %}Result<::sillyecs::EntityId, ::sillyecs::SingletonExists>{% else %}::sillyecs::EntityId{% endif %} {
+        {%- if archetype.singleton %}
+        if let Some(&existing) = self.archetypes.collection.{{ archetype.name.field }}.entities.first() {
+            return Err(::sillyecs::SingletonExists { existing });
+        }
+
+        {%- endif %}
         struct Registry<'a>(&'a mut EntityLocationMap<::sillyecs::EntityId, EntityArchetypeRef>);
 
         impl WorldEntityRegistry for Registry<'_> {
@@ -530,7 +552,7 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
         }
 
         let registry = Registry(&mut self.archetypes.entity_locations);
-        self.archetypes
+        {% if archetype.singleton %}Ok({% endif %}self.archetypes
             .collection
             .{{ archetype.name.field }}
             .spawn_with(
@@ -538,8 +560,18 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
                 {{component_name.field}},
                 {%- endfor %}
                 registry
-            )
+            ){% if archetype.singleton %}){% endif %}
     }
+    {%- if archetype.singleton %}
+
+    /// Returns the one entity of the singleton `{{ archetype.name.raw }}` archetype, or `None`
+    /// while it does not exist.
+    #[inline]
+    #[must_use]
+    pub fn {{ archetype.name.field }}(&self) -> Option<{{ archetype.name.raw }}EntityRef<'_>> {
+        self.archetypes.collection.{{ archetype.name.field }}.get_entity_at(0)
+    }
+    {%- endif %}
     {%- endfor %}
 
     /// Runs a per-frame update of the frame context at the start of a frame.
@@ -946,11 +978,22 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
                 {%- endfor %}
 
                 {%- for read in system.reads %}
+                {%- if read.singleton and read.in_world %}
+                // Borrows only the read columns: other columns of the archetype may be borrowed mutably.
+                let {{ read.archetype.field }}_reads = self.archetypes.collection.{{ read.archetype.field }}.{{ read.components[0].fields }}.first().map(|_| {{ system.name.raw }}{{ read.archetype.raw }}Reads {
+                    {%- for component in read.components %}
+                    {{ component.field }}: &self.archetypes.collection.{{ read.archetype.field }}.{{ component.fields }}[0],
+                    {%- endfor %}
+                });
+                {%- elif read.singleton %}
+                let {{ read.archetype.field }}_reads = None;
+                {%- else %}
                 let {{ read.archetype.field }}_reads = {{ system.name.raw }}{{ read.archetype.raw }}Reads {
                     {%- for component in read.components %}
                     {{ component.fields }}: {% if read.in_world %}&self.archetypes.collection.{{ read.archetype.field }}.{{ component.fields }}{% else %}&[]{% endif %},
                     {%- endfor %}
                 };
+                {%- endif %}
                 {%- endfor %}
 
                 // Apply {{ system.name.type }} to all archetypes
@@ -1246,11 +1289,22 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
                             {%- endfor %}
 
                             {%- for read in system.reads %}
+                            {%- if read.singleton and read.in_world %}
+                            // Borrows only the read columns: other columns of the archetype may be borrowed mutably.
+                            let {{ read.archetype.field }}_reads = self.archetypes.collection.{{ read.archetype.field }}.{{ read.components[0].fields }}.first().map(|_| {{ system.name.raw }}{{ read.archetype.raw }}Reads {
+                                {%- for component in read.components %}
+                                {{ component.field }}: &self.archetypes.collection.{{ read.archetype.field }}.{{ component.fields }}[0],
+                                {%- endfor %}
+                            });
+                            {%- elif read.singleton %}
+                            let {{ read.archetype.field }}_reads = None;
+                            {%- else %}
                             let {{ read.archetype.field }}_reads = {{ system.name.raw }}{{ read.archetype.raw }}Reads {
                                 {%- for component in read.components %}
                                 {{ component.fields }}: {% if read.in_world %}&self.archetypes.collection.{{ read.archetype.field }}.{{ component.fields }}{% else %}&[]{% endif %},
                                 {%- endfor %}
                             };
+                            {%- endif %}
                             {%- endfor %}
 
                             // Apply {{ system.name.type }} to all archetypes
@@ -1442,8 +1496,16 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
             // Accept only archetypes known to the world
             {%- for archetype in world.archetypes %}
             ArchetypeEntityData::{{ archetype.name.raw }}(data) => {
+                {%- if archetype.singleton %}
+                // A queued spawn cannot report the error to its sender; drop it.
+                match self.spawn_{{ archetype.name.field }}(data) {
+                    Ok(id) => ::sillyecs::tracing::trace!(%id, "Spawned {{ archetype.name.raw }} entity"),
+                    Err(error) => ::sillyecs::tracing::error!(%error, "Dropped queued {{ archetype.name.raw }} spawn"),
+                }
+                {%- else %}
                 let id = self.spawn_{{ archetype.name.field }}(data);
                 ::sillyecs::tracing::trace!(%id, "Spawned {{ archetype.name.raw }} entity");
+                {%- endif %}
             },
             {%- endfor %}
             // TODO: Make it a non-panic on release builds?

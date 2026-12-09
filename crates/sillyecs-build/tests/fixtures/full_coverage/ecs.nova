@@ -1,6 +1,6 @@
 # tests/fixtures/full_coverage/ecs.yaml in NOVA syntax (`nvf convert ecs.yaml --to nova`). Keep both files in
 # sync: the `nova` tests check that they generate the same code.
-@schema sillyecs@1.1.0
+@schema sillyecs@1.2.0
 
 allow_unsafe: false
 states:
@@ -20,6 +20,9 @@ archetypes:
     components: [Position, Velocity, Health]
   - name: Decoration
     components: [Position, Sprite, Mesh]
+  - name: Player
+    components: [Position, Health]
+    singleton: true
 views:
   - name: Movable
     description: A position plus velocity shared by Particle and LivingParticle.
@@ -27,9 +30,9 @@ views:
 worlds:
   - name: Main
     description: The world the runtime tests drive.
-    archetypes: [Particle, LivingParticle, Decoration]
+    archetypes: [Particle, LivingParticle, Decoration, Player]
   - name: Sim
-    archetypes: [Decoration]
+    archetypes: [Particle]
 phases:
   - name: Boot
     description: Runs once on demand; no system uses it.
@@ -90,6 +93,8 @@ systems:
       - archetype: Decoration
         components: [Position, Mesh]
       - archetype: Particle
+        components: [Position]
+      - archetype: Player
         components: [Position]
 paths:
   components: crate::user

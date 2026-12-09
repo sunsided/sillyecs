@@ -771,6 +771,7 @@ mod tests {
             archetype: ArchetypeName(Name::new(archetype.to_string(), "Archetype")),
             components: components.into_iter().map(compname).collect(),
             in_world: false,
+            singleton: false,
         });
         system.finish_dependencies();
         system

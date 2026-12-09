@@ -200,3 +200,93 @@ fn not_ready_system_skips_its_phase_hooks() {
         assert_eq!(world.states.input.end_phase_calls, 1, "{name}: on_end_phase skipped");
     }
 }
+
+/// Spawns the singleton `Player` at the given `y` position.
+fn spawn_player(
+    world: &mut MainWorld<NoOpPhaseEvents, CommandQueue>,
+    y: f32,
+) -> Result<::sillyecs::EntityId, ::sillyecs::SingletonExists> {
+    world.spawn_player_with(
+        PositionComponent::from(PositionData { x: 0.0, y }),
+        HealthComponent::from(HealthData(1)),
+    )
+}
+
+/// The singleton `Player` holds at most one entity: a second spawn fails and names the first,
+/// and after a despawn the slot is free again.
+#[test]
+fn singleton_spawns_at_most_one_entity() {
+    let mut world = world();
+    assert!(world.player().is_none(), "no player before the first spawn");
+
+    let player = spawn_player(&mut world, 1.0).expect("first spawn");
+    assert_eq!(world.player().expect("player exists").entity_id, player);
+
+    let error = spawn_player(&mut world, 2.0).expect_err("second spawn");
+    assert_eq!(error.existing, player);
+    let error = world
+        .spawn_player(PlayerEntityComponents {
+            position: PositionComponent::from(PositionData::default()),
+            health: HealthComponent::from(HealthData(1)),
+        })
+        .expect_err("second spawn through the components");
+    assert_eq!(error.existing, player);
+    assert_eq!(world.len(), 1, "the failed spawns added nothing");
+
+    world.despawn_by_id(player).expect("despawn player");
+    assert!(world.player().is_none(), "no player after the despawn");
+    let respawned = spawn_player(&mut world, 3.0).expect("spawn after the despawn");
+    assert_ne!(respawned, player);
+}
+
+/// A queued spawn of an existing singleton cannot return the error, so it is dropped.
+#[test]
+fn queued_singleton_spawn_is_dropped_while_it_exists() {
+    let mut world = world();
+    let player = spawn_player(&mut world, 1.0).expect("first spawn");
+
+    let data = PlayerEntityData {
+        position: PositionData::default(),
+        health: HealthData(1),
+    };
+    world
+        .command(WorldCommand::SpawnEntity(ArchetypeEntityData::Player(data)))
+        .expect("queue spawn");
+    world.apply_system_phases();
+
+    assert_eq!(world.len(), 1, "the queued spawn was dropped");
+    assert_eq!(world.player().expect("player exists").entity_id, player);
+}
+
+/// `Steer` reads the singleton `Player` as an `Option`: `None` adds nothing to the velocity,
+/// `Some` adds the player's `y`, in both runners. `Heal` writes the player's `Health` in the same
+/// parallel group.
+#[test]
+fn singleton_reads_are_none_until_the_entity_exists() {
+    let runners: [(&str, fn(&mut MainWorld<NoOpPhaseEvents, CommandQueue>)); 2] = [
+        ("sequential", MainWorld::apply_system_phases),
+        ("parallel", MainWorld::par_apply_system_phases),
+    ];
+
+    for (name, run) in runners {
+        let mut world = world();
+        let particle = spawn_particle(&mut world);
+
+        world.request_update_phase();
+        run(&mut world);
+        let velocity = &world.get_particle_entity(particle).expect("particle").velocity;
+        assert!((velocity.y - 1.0).abs() < f32::EPSILON, "{name}: without player");
+
+        let player = spawn_player(&mut world, 2.0).expect("spawn player");
+        world.request_update_phase();
+        run(&mut world);
+        let velocity = &world.get_particle_entity(particle).expect("particle").velocity;
+        assert!((velocity.y - 3.0).abs() < f32::EPSILON, "{name}: with player");
+
+        world.despawn_by_id(player).expect("despawn player");
+        world.request_update_phase();
+        run(&mut world);
+        let velocity = &world.get_particle_entity(particle).expect("particle").velocity;
+        assert!((velocity.y - 1.0).abs() < f32::EPSILON, "{name}: after the despawn");
+    }
+}

@@ -153,6 +153,10 @@ pub struct SystemRead {
     /// only on a world's copy of the system, see `World::finish`.
     #[serde(skip_deserializing, default)]
     pub in_world: bool,
+    /// Whether [`Self::archetype`] is a singleton archetype. If so, the hooks get its one row
+    /// as an `Option` instead of slices. Set by [`System::finish`].
+    #[serde(skip_deserializing, default)]
+    pub singleton: bool,
 }
 
 impl AccessType {
@@ -193,6 +197,15 @@ impl System {
     /// The default of [`System::fallible`]: systems are fallible unless they opt out.
     const fn default_fallible() -> bool {
         true
+    }
+
+    /// Marks the [`Self::reads`] entries whose archetype is a singleton archetype.
+    fn finish_reads(&mut self, archetypes: &[Archetype]) {
+        for read in &mut self.reads {
+            read.singleton = archetypes
+                .iter()
+                .any(|archetype| archetype.name == read.archetype && archetype.singleton);
+        }
     }
 
     pub(crate) fn finish_dependencies(&mut self) {
@@ -260,6 +273,7 @@ impl System {
         // Set dependencies after default states
         self.apply_state_defaults();
         self.finish_dependencies();
+        self.finish_reads(archetypes);
 
         // `lookup` systems are handed the world's entire archetype storage, which borrows every
         // component column. Model that as a read of every component so the scheduler never puts

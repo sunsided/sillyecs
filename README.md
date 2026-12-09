@@ -319,7 +319,7 @@ EcsCode::generate_nova(BufReader::new(file))?.write_files()?;
 
 ```
 # ecs.nova
-@schema sillyecs@1.1.0
+@schema sillyecs@1.2.0
 
 components:
   - name: Position
@@ -425,6 +425,48 @@ component the archetype doesn't hold, or repeats an archetype or component. It a
 one of the system's `outputs` from an archetype the system iterates, since that column is already
 borrowed mutably; use the `outputs` slice instead. Reading the `inputs` or other columns of an
 iterated archetype is allowed.
+
+### Singleton Archetypes
+
+An archetype with `singleton: true` holds at most one entity, such as the player or the camera.
+Nothing spawns it for you: it starts out empty, and you spawn and despawn it like any other entity.
+
+```yaml
+archetypes:
+  - name: Player
+    components: [TrackPosition, Speed, Driver]
+    singleton: true
+```
+
+This changes the generated API of that archetype only:
+
+- `world.spawn_player(..)` and `world.spawn_player_with(..)` return
+  `Result<EntityId, sillyecs::SingletonExists>` and fail while the player exists. The error names
+  the existing entity. Despawn it first to spawn a new one.
+- The archetype has no `Spawn` impl and no `spawn_into`, since their signatures cannot report the
+  error. A queued `WorldCommand::SpawnEntity` of an existing singleton is logged via `tracing` and
+  dropped.
+- `world.player()` returns the entity as `Option<PlayerEntityRef>`, `None` while it doesn't exist.
+- A [cross-archetype read](#cross-archetype-reads) of the archetype gets its one row instead of
+  slices: the struct holds references to the components, and the hooks receive it as an `Option`,
+  `None` while the entity doesn't exist or if the world doesn't contain the archetype.
+
+```rust
+// Generated:
+pub struct TrafficPlayerReads<'a> {
+    pub track_position: &'a TrackPositionComponent,
+    pub speed: &'a SpeedComponent,
+    pub driver: &'a DriverComponent,
+}
+
+// In `apply_many` and `apply_single`:
+//     player_reads: Option<TrafficPlayerReads<'_>>,
+```
+
+The limit holds per world. The build rejects a promotion to a singleton archetype, since a
+promotion moves every entity of its source archetype. A singleton archetype's accessor is named
+after the archetype, so an archetype whose name clashes with a world method (e.g. `Len`) fails to
+compile.
 
 ### Infallible Systems
 
