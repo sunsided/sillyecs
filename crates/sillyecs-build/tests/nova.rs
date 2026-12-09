@@ -31,17 +31,41 @@ fn schema_parses() {
     novafile_schema::parse_schema(ECS_SCHEMA).expect("the bundled schema is valid");
 }
 
-/// `tests/ecs.nova` is `tests/ecs.yaml` converted with `nvf convert`.
-#[test]
-fn nova_generates_the_same_code_as_yaml() {
-    let yaml = from_yaml(include_str!("ecs.yaml")).expect("the YAML configuration is valid");
-    let nova = from_nova(include_str!("ecs.nova")).expect("the NOVA configuration is valid");
+/// Asserts that a YAML configuration and its NOVA twin are valid and generate the same code.
+fn assert_same_code(yaml: &str, nova: &str) {
+    let yaml = from_yaml(yaml).expect("the YAML configuration is valid");
+    let nova = from_nova(nova).expect("the NOVA configuration is valid");
 
     assert_eq!(nova.components, yaml.components);
     assert_eq!(nova.archetypes, yaml.archetypes);
     assert_eq!(nova.systems, yaml.systems);
     assert_eq!(nova.world, yaml.world);
     assert_eq!(nova.module, yaml.module);
+}
+
+/// `tests/ecs.nova` is `tests/ecs.yaml` converted with `nvf convert`.
+#[test]
+fn nova_generates_the_same_code_as_yaml() {
+    assert_same_code(include_str!("ecs.yaml"), include_str!("ecs.nova"));
+}
+
+/// The `full_coverage` compile fixture uses every configuration key but `user_commands`, so
+/// its NOVA twin fails here when the model gains a key the schema lacks.
+#[test]
+fn full_coverage_fixture_reads_as_nova() {
+    assert_same_code(
+        include_str!("fixtures/full_coverage/ecs.yaml"),
+        include_str!("fixtures/full_coverage/ecs.nova"),
+    );
+}
+
+/// The `no_user_commands` compile fixture covers `user_commands`, which `full_coverage` lacks.
+#[test]
+fn no_user_commands_fixture_reads_as_nova() {
+    assert_same_code(
+        include_str!("fixtures/no_user_commands/ecs.yaml"),
+        include_str!("fixtures/no_user_commands/ecs.nova"),
+    );
 }
 
 /// NOVA types `true` as a boolean, YAML gives its text. Both mean a fixed phase.
