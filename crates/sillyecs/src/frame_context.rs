@@ -8,9 +8,14 @@ pub struct FrameContext {
     pub world_id: WorldId,
     /// The frame number.
     pub frame_number: u64,
-    /// The delta time since the last frame.
+    /// The time in seconds since the last frame; while a phase runs, since that phase last started.
     pub delta_time_secs: f32,
-    /// The fixed time for fixed-time systems. Defaults to 60 Hz (~16.66 ms).
+    /// The step length in seconds of the fixed phase currently running.
+    ///
+    /// Set to the phase's `SystemPhase::<PHASE>_SECS` by `apply_system_phases` and
+    /// `par_apply_system_phases` while they run a fixed phase, and reset to `0.0` afterwards.
+    /// Starts at 1/60 s before the first frame. Calling a phase's `apply_system_phase_*` method
+    /// directly does not set it.
     pub fixed_time_secs: f32,
     /// The start time of the current frame.
     pub current_frame_start: crate::Instant,
