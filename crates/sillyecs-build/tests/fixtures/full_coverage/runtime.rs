@@ -68,3 +68,32 @@ fn queued_commands_are_applied_by_the_next_phase_run() {
     );
     assert_eq!(world.len(), 1, "the handler spawned a particle for the user command");
 }
+
+/// The fixed-step alpha is the accumulator remainder as a fraction of the step: zero on the
+/// first frame (whose delta time is zero), and the elapsed time over the step afterwards.
+#[test]
+fn fixed_alpha_reports_the_step_remainder() {
+    const SLEEP: std::time::Duration = std::time::Duration::from_millis(5);
+
+    let mut world = world();
+    let step = SystemPhase::FIXED_UPDATE_SECS;
+
+    // Taken before the first frame starts, so the second frame's delta time fits inside it.
+    let before = std::time::Instant::now();
+    world.apply_system_phases();
+    assert!(world.fixed_update_alpha().abs() < f32::EPSILON, "first frame has no delta time");
+
+    std::thread::sleep(SLEEP);
+    world.apply_system_phases();
+    let elapsed = before.elapsed().as_secs_f32();
+
+    let alpha = world.fixed_update_alpha();
+    assert!((0.0..1.0).contains(&alpha), "alpha {alpha} out of range");
+
+    // Only check the exact remainder when no full step ran, i.e. the machine was not stalled.
+    if elapsed < step {
+        let remainder = alpha * step;
+        assert!(remainder >= SLEEP.as_secs_f32(), "remainder {remainder} below the sleep");
+        assert!(remainder <= elapsed, "remainder {remainder} above the elapsed {elapsed}");
+    }
+}
