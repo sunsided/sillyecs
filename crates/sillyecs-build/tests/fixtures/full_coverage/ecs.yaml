@@ -83,7 +83,11 @@ systems:
     phase: Update
     commands: true
     states:
+      # `Input` gates `Heal` and counts its phase hooks (issue #93).
       - use: Input
+        check: read
+        begin_phase: write
+        end_phase: write
     outputs: [Health]
 
   - name: Draw
