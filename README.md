@@ -302,6 +302,8 @@ sillyecs-build = { version = "0.2.1", features = ["nova"] }
 ```
 
 ```rust
+println!("cargo:rerun-if-changed=ecs.nova");
+
 let file = File::open("ecs.nova").expect("Failed to open ecs.nova");
 EcsCode::generate_nova(BufReader::new(file))?.write_files()?;
 ```

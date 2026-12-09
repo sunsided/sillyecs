@@ -25,6 +25,7 @@ fn with_fixed_phase(fixed: &str) -> String {
     )
 }
 
+/// The bundled schema is valid NOVA schema text.
 #[test]
 fn schema_parses() {
     novafile_schema::parse_schema(ECS_SCHEMA).expect("the bundled schema is valid");
@@ -52,6 +53,7 @@ fn fixed_true_reads_in_both_formats() {
     assert_eq!(nova.module, yaml.module);
 }
 
+/// The schema records are closed, as the model structs use `deny_unknown_fields`.
 #[test]
 fn schema_rejects_unknown_fields() {
     let text = with_fixed_phase("60 Hz") + "bogus: 1\n";
@@ -66,6 +68,24 @@ fn schema_rejects_unknown_fields() {
     assert!(error.to_string().contains("bogus"), "{error}");
 }
 
+/// `nvf convert` marks converted YAML with `@compat yaml`. Such a file reads as is.
+#[test]
+fn converted_yaml_reads() {
+    let text = format!("@compat yaml\n{}", with_fixed_phase("60 Hz"));
+    from_nova(&text).expect("`@compat yaml` is accepted");
+}
+
+/// Explicit nulls on optional fields read as absent, as in YAML.
+#[test]
+fn null_optional_fields_read() {
+    let text = with_fixed_phase("60 Hz").replace(
+        "  - name: Position\n",
+        "  - name: Position\n    description: null\n",
+    );
+    from_nova(&text).expect("a null description is valid");
+}
+
+/// The schema checks the access levels against the `Access` enum.
 #[test]
 fn schema_rejects_unknown_access_levels() {
     let text = with_fixed_phase("60 Hz").replace(

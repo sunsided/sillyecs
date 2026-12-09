@@ -1,5 +1,6 @@
 # The sillyecs ECS configuration, for `EcsCode::generate_nova`.
 # Fields have no defaults here: absent fields take the defaults of the Rust model.
+# Unlike YAML, names must be unique and not empty (`@key`, `@len`).
 @schema sillyecs@1.0.0
 @root Ecs
 
@@ -15,17 +16,17 @@ enum Access:
 # A user state.
 record State:
   name: Name @key
-  description?: string
+  description?: string?
 
 # A component.
 record Component:
   name: Name @key
-  description?: string
+  description?: string?
 
 # An archetype: a set of components.
 record Archetype:
   name: Name @key
-  description?: string
+  description?: string?
   components: list<Name>
   # The archetypes this archetype can be promoted to.
   promotions?: list<Name>
@@ -33,30 +34,30 @@ record Archetype:
 # A named component view shared across archetypes.
 record View:
   name: Name @key
-  description?: string
+  description?: string?
   components: list<Name>
 
 # A world: a set of archetypes.
 record World:
   name: Name @key
-  description?: string
+  description?: string?
   archetypes: list<Name>
 
 # The use of a state by a system or phase, per hook.
 record StateUse:
   use: Name
   default?: Access
-  check?: Access
-  begin_phase?: Access
-  preflight?: Access
-  system?: Access
-  postflight?: Access
-  end_phase?: Access
+  check?: Access?
+  begin_phase?: Access?
+  preflight?: Access?
+  system?: Access?
+  postflight?: Access?
+  end_phase?: Access?
 
 # A system phase.
 record Phase:
   name: Name @key
-  description?: string
+  description?: string?
   # `true`, or a timing such as `60 Hz` or `0.01666 s`.
   fixed?: bool | string
   manual?: bool
@@ -66,7 +67,7 @@ record Phase:
 # A system.
 record System:
   name: Name @key
-  description?: string
+  description?: string?
   phase: Name
   run_after?: list<Name>
   entities?: bool
