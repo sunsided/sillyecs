@@ -14,6 +14,7 @@ Started as a silly little ECS implementation, strives to be more.
 - [Features](#features)
 - [Installation](#installation)
 - [Usage](#usage)
+  - [NOVA Configuration](#nova-configuration)
   - [Stateless Systems](#stateless-systems)
   - [Archetype Component Views](#archetype-component-views)
   - [Command Queue and Application-Specific Commands](#command-queue-and-application-specific-commands)
@@ -286,6 +287,39 @@ and reach their data through `Deref`/`DerefMut`.
 The generated items carry their own lint allows, so the files compile without warnings under strict
 lint settings (`unsafe_code`, `unused_qualifications`, `clippy::pedantic`, ...) and need no allow
 list on the surrounding module. The compiler will tell you which traits and functions to implement.
+
+### NOVA Configuration
+
+With the `nova` feature, `sillyecs-build` also reads the configuration in
+[NOVA](https://novafile.dev/) text syntax. The structure and the keys are the same as in the YAML
+file. The configuration is checked against the bundled schema
+([`schema/ecs.novs`](crates/sillyecs-build/schema/ecs.novs), also available as
+`sillyecs_build::ECS_SCHEMA`) before the ECS is generated. The feature needs Rust 1.95.
+
+```toml
+[build-dependencies]
+sillyecs-build = { version = "0.2.1", features = ["nova"] }
+```
+
+```rust
+let file = File::open("ecs.nova").expect("Failed to open ecs.nova");
+EcsCode::generate_nova(BufReader::new(file))?.write_files()?;
+```
+
+```
+# ecs.nova
+@schema sillyecs@1.0.0
+
+components:
+  - name: Position
+archetypes:
+  - name: Particle
+    components: [Position]
+# ...
+```
+
+`nvf convert ecs.yaml --to nova -o ecs.nova` converts an existing YAML file. To check the file in
+your editor or with `nvf validate`, save the schema next to it.
 
 ### Stateless Systems
 

@@ -37,6 +37,10 @@ fn module_code(uses_bare_names: bool, files: [&str; 4]) -> String {
     module
 }
 
+/// The NOVA schema of the ECS configuration, see [`EcsCode::generate_nova`].
+#[cfg(feature = "nova")]
+pub const ECS_SCHEMA: &str = include_str!("../schema/ecs.novs");
+
 #[derive(Default)]
 pub struct EcsCode {
     pub components: String,
@@ -62,7 +66,34 @@ impl EcsCode {
     where
         R: io::Read,
     {
-        let mut ecs: Ecs = serde_yaml::from_reader(reader)?;
+        Self::from_ecs(serde_yaml::from_reader(reader)?)
+    }
+
+    /// Generates the ECS code from a configuration in NOVA text syntax.
+    ///
+    /// The configuration has the same structure as the YAML one for [`EcsCode::generate`]. It
+    /// is validated against the bundled schema `schema/ecs.novs` before it is read. A
+    /// `@schema sillyecs@1.0.0` line in the document is optional.
+    ///
+    /// # Errors
+    /// Returns [`EcsError::ReadFailed`] if the reader fails or does not give UTF-8 text,
+    /// [`EcsError::InvalidNovaDefinition`] if the text is not valid NOVA or does not match the
+    /// schema, and the same errors as [`EcsCode::generate`] for an inconsistent ECS.
+    #[cfg(feature = "nova")]
+    pub fn generate_nova<R>(mut reader: BufReader<R>) -> Result<EcsCode, EcsError>
+    where
+        R: io::Read,
+    {
+        let mut text = String::new();
+        io::Read::read_to_string(&mut reader, &mut text)?;
+
+        let schema = novafile_schema::parse_schema(ECS_SCHEMA)
+            .expect("the bundled schema is valid: checked by the nova tests");
+        Self::from_ecs(novafile_serde::from_str_with_schema(&text, &schema)?)
+    }
+
+    /// Checks the parsed ECS configuration and renders the code from it.
+    fn from_ecs(mut ecs: Ecs) -> Result<EcsCode, EcsError> {
         ecs.ensure_state_consistency()?;
         ecs.ensure_component_consistency()?;
         ecs.ensure_distinct_archetype_components()?;
