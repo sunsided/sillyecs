@@ -1510,6 +1510,10 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
     /// unique; use the per-archetype `frontload_<archetype>` with entity IDs otherwise.
     ///
     /// Returns the count of frontloaded entities.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the indices are not sorted in ascending order and unique.
     #[allow(dead_code)]
     pub fn frontload(
         &mut self,
@@ -1562,6 +1566,10 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
     /// repeats.
     ///
     /// Returns the count of frontloaded entities.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the indices are not sorted in ascending order and unique.
     #[inline(always)]
     #[allow(dead_code)]
     pub fn frontload_{{ archetype.name.fields }}_by_indices_sorted<I>(
