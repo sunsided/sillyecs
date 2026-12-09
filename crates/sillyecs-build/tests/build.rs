@@ -246,6 +246,59 @@ systems:
     }
 }
 
+/// Builds a minimal ECS whose only phase, `Draw`, carries the given extra phase settings.
+fn generate_with_draw_phase(settings: &str) -> Result<EcsCode, EcsError> {
+    let yaml = format!(
+        r#"
+components:
+  - name: Position
+archetypes:
+  - name: Particle
+    components: [Position]
+worlds:
+  - name: Main
+    archetypes: [Particle]
+phases:
+  - name: Draw
+{settings}
+systems:
+  - name: Render
+    phase: Draw
+    inputs: [Position]
+"#
+    );
+
+    EcsCode::generate(BufReader::new(yaml.as_bytes()))
+}
+
+/// Issue #91: a manual phase runs one step per direct call and never drives the fixed-time
+/// accumulator, so `fixed` on a manual phase would silently do nothing.
+#[test]
+fn manual_fixed_phase_is_rejected() {
+    let Err(err) = generate_with_draw_phase("    manual: true\n    fixed: 60Hz") else {
+        panic!("manual + fixed phase must fail");
+    };
+
+    match err {
+        EcsError::ManualFixedPhase(name) => assert_eq!(name, "Draw"),
+        other => panic!("expected ManualFixedPhase, got {other:?}"),
+    }
+}
+
+/// The request flag of an `on_request` phase is only read by `apply_system_phases`, which
+/// skips manual phases, so `request_*_phase()` on a manual phase would silently do nothing.
+#[test]
+fn manual_on_request_phase_is_rejected() {
+    let Err(err) = generate_with_draw_phase("    manual: true\n    on_request: true") else {
+        panic!("manual + on_request phase must fail");
+    };
+
+    match err {
+        EcsError::ManualOnRequestPhase(name) => assert_eq!(name, "Draw"),
+        other => panic!("expected ManualOnRequestPhase, got {other:?}"),
+    }
+}
+
 /// Issue #4: an archetype component view defines a fixed subset of components that may be
 /// shared across multiple archetypes. The world template must emit per-view struct and
 /// accessor pairs so that a single archetype match can return all requested components by
