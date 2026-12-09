@@ -128,6 +128,14 @@ fn check_u32_capacity(kind: &'static str, count: usize) -> Result<(), EcsError> 
 pub enum EcsError {
     #[error("Failed to parse the ECS definition: {0}")]
     InvalidDefinition(#[from] serde_yaml::Error),
+    /// The NOVA configuration is not valid NOVA text or does not match the schema.
+    #[cfg(feature = "nova")]
+    #[error("Failed to parse the NOVA ECS definition: {0}")]
+    InvalidNovaDefinition(#[from] novafile_serde::Error),
+    /// The NOVA configuration could not be read.
+    #[cfg(feature = "nova")]
+    #[error("Failed to read the ECS definition: {0}")]
+    ReadFailed(#[from] std::io::Error),
     #[error("Component '{0}' is defined more than once.")]
     DuplicateComponentDefinition(String),
     #[error("Component '{0}' in archetype '{1}' is not defined in the ECS components.")]

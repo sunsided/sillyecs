@@ -46,7 +46,7 @@ fn despawning_moves_the_last_entity_into_the_hole() {
     assert!(world.is_empty());
 }
 
-/// Commands travel through the user's queue, which only implements the runtime
+/// Commands travel through the runtime crate's queue, which only implements the runtime
 /// `CommandSender`/`CommandReceiver`, and are applied on the next phase run.
 #[test]
 fn queued_commands_are_applied_by_the_next_phase_run() {

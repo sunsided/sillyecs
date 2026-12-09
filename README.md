@@ -14,9 +14,14 @@ Started as a silly little ECS implementation, strives to be more.
 - [Features](#features)
 - [Installation](#installation)
 - [Usage](#usage)
+  - [NOVA Configuration](#nova-configuration)
   - [Stateless Systems](#stateless-systems)
+  - [Infallible Systems](#infallible-systems)
   - [Archetype Component Views](#archetype-component-views)
+  - [Fixed Phases](#fixed-phases)
   - [Command Queue and Application-Specific Commands](#command-queue-and-application-specific-commands)
+  - [Changing an Entity's Archetype](#changing-an-entitys-archetype)
+  - [Entities or States for Bulk Data](#entities-or-states-for-bulk-data)
 - [Examples](#examples)
   - [WGPU Shader Compilation](#wgpu-shader-compilation)
 
@@ -186,7 +191,7 @@ views:
 phases:
   - name: Startup
   - name: FixedUpdate
-    fixed: 60 Hz  # or "0.01666 s"
+    fixed: 60 Hz  # or "0.01666 s"; see "Fixed Phases" below for the step length
   - name: Update
   - name: Render
     manual: true        # Require manual call to world.apply_system_phase_render()
@@ -225,6 +230,7 @@ systems:
   - name: Spin
     phase: Update
     stateless: true    # optional: generate the system data and factory impl
+    fallible: false    # optional: no `Error` type, hooks return `()`; defaults to true
     outputs:
       - Velocity
 
@@ -290,6 +296,41 @@ The generated items carry their own lint allows, so the files compile without wa
 lint settings (`unsafe_code`, `unused_qualifications`, `clippy::pedantic`, ...) and need no allow
 list on the surrounding module. The compiler will tell you which traits and functions to implement.
 
+### NOVA Configuration
+
+With the `nova` feature, `sillyecs-build` also reads the configuration in
+[NOVA](https://novafile.dev/) text syntax. The structure and the keys are the same as in the YAML
+file. The configuration is checked against the bundled schema
+([`schema/ecs.novs`](crates/sillyecs-build/schema/ecs.novs), also available as
+`sillyecs_build::ECS_SCHEMA`) before the ECS is generated. The feature needs Rust 1.95.
+
+```toml
+[build-dependencies]
+sillyecs-build = { version = "0.2.1", features = ["nova"] }
+```
+
+```rust
+println!("cargo:rerun-if-changed=ecs.nova");
+
+let file = File::open("ecs.nova").expect("Failed to open ecs.nova");
+EcsCode::generate_nova(BufReader::new(file))?.write_files()?;
+```
+
+```
+# ecs.nova
+@schema sillyecs@1.0.0
+
+components:
+  - name: Position
+archetypes:
+  - name: Particle
+    components: [Position]
+# ...
+```
+
+`nvf convert ecs.yaml --to nova -o ecs.nova` converts an existing YAML file. To check the file in
+your editor or with `nvf validate`, save the schema next to it.
+
 ### Stateless Systems
 
 Every system wraps a `<Name>SystemData` struct, and `World::new` takes a factory implementing
@@ -312,6 +353,20 @@ let world = MainWorld::new(&SystemFactory, states, queue);
 ```
 
 If every system of a world is stateless, any value works as the factory, e.g. `MainWorld::new(&(), states, queue)`.
+
+### Infallible Systems
+
+The `on_begin_phase` and `on_end_phase` hooks of a system return `Result<(), Self::Error>`, so every
+`Apply<Name>System` impl declares an `Error` type, failures are logged via `tracing`, and a failed
+`on_begin_phase` skips the system for that phase. Systems that cannot fail set `fallible: false`:
+their trait has no `Error` type and the hooks return `()`.
+
+```rust
+impl ApplySpinSystem for SpinSystem {
+    // No `type Error = Infallible;` needed.
+    fn on_begin_phase(&mut self) {}
+}
+```
 
 ### Archetype Component Views
 
@@ -338,29 +393,120 @@ let pos = world.get_position_component(entity_id);
 let vel = world.get_velocity_component(entity_id);
 ```
 
-### Command Queue and Application-Specific Commands
+### Fixed Phases
 
-The world takes a command queue for spawn, despawn and user commands. A queue implements the
-runtime traits `sillyecs::CommandSender` and `sillyecs::CommandReceiver` for the generated
-`WorldCommand<U>`; the generated `WorldCommandSender`/`WorldCommandReceiver` follow from blanket
-impls. Because the runtime traits don't mention any generated type, a generic queue can implement
-them once for any command type, e.g. in a support crate. Below is an example based on
-[`crossbeam-channel`](https://docs.rs/crossbeam/latest/crossbeam/channel):
+A phase with `fixed: 60 Hz` (or `fixed: 0.01666 s`) runs on an accumulator: each frame adds the
+elapsed time, and the phase runs once per full step in the accumulator. Depending on the frame
+time, it runs several times in a frame or not at all.
+
+Don't hardcode the step length (e.g. `1.0 / 60.0`) in your systems; it would drift from the
+schema. The generated `SystemPhase` carries it as constants per fixed phase:
 
 ```rust
-struct CommandQueue<C> {
+let dt: f32 = SystemPhase::FIXED_UPDATE_SECS; // 1/60 for `fixed: 60 Hz`
+let hz: f32 = SystemPhase::FIXED_UPDATE_HZ;   // 60
+let dt = SystemPhase::FixedUpdate.fixed_secs(); // Some(..), None for non-fixed phases
+```
+
+Systems with `context: true` also get it from the frame context, as `fixed_time_secs`:
+
+```rust
+impl ApplyPhysicsSystem for PhysicsSystem {
+    type Error = Infallible;
+
+    fn apply_single(
+        &mut self,
+        context: &FrameContext,
+        velocity: &VelocityComponent,
+        position: &mut PositionComponent,
+    ) {
+        position.x += velocity.x * context.fixed_time_secs;
+    }
+}
+```
+
+`apply_system_phases()` and `par_apply_system_phases()` set `fixed_time_secs` to the phase's
+`<PHASE>_SECS` before its accumulator loop and reset it to `0.0` afterwards, so it holds the step
+length only while a fixed phase runs. A fixed phase that is also `manual` runs only when you call
+`apply_system_phase_<phase>()`, which skips the accumulator and doesn't set `fixed_time_secs`;
+use the `SystemPhase` constant there. `delta_time_secs` is the time since the phase last started,
+not the step length, so don't use it inside a fixed phase.
+
+### Command Queue and Application-Specific Commands
+
+The world takes a command queue for spawn, despawn and user commands. The runtime crate ships one:
+`sillyecs::CommandQueue<C>`, an unbounded FIFO queue behind a `Mutex` that works for any
+`WorldCommand<U>`. It is `Send + Sync`, so the parallel phase runners accept it, and its `send` and
+`recv` never fail (`type Error = Infallible`):
+
+```rust
+#[derive(Debug)]
+enum MyUserCommand {
+    Pause,
+}
+
+type MyWorld = MainWorld<NoOpPhaseEvents, sillyecs::CommandQueue<WorldCommand<MyUserCommand>>>;
+
+let mut world: MyWorld = MainWorld::new(&SystemFactory, states, sillyecs::CommandQueue::new());
+world.command(WorldCommand::User(MyUserCommand::Pause))?;
+```
+
+For each world, the `WorldUserCommandHandler` trait must be implemented:
+
+```rust
+impl<E, Q> WorldUserCommandHandler for MainWorld<E, Q>
+where
+    Q: WorldUserCommand<UserCommand = MyUserCommand>,
+{
+    fn handle_user_command(&mut self, command: Self::UserCommand) {
+        match command {
+            MyUserCommand::Pause => { /* ... */ }
+        }
+    }
+}
+```
+
+A world without user commands still needs its queue: systems with `commands: true` send spawn and
+despawn commands through it. Set `user_commands: false` on the world, and use
+`core::convert::Infallible` as the user command type. The generator then emits the
+`WorldUserCommandHandler` impl for you:
+
+```yaml
+worlds:
+  - name: Main
+    user_commands: false
+    archetypes: [Particle]
+```
+
+```rust
+type MyWorld = MainWorld<NoOpPhaseEvents, sillyecs::CommandQueue<WorldCommand<Infallible>>>;
+
+let world: MyWorld = MainWorld::new(&SystemFactory, states, sillyecs::CommandQueue::new());
+```
+
+With `user_commands: false`, a hand-written `WorldUserCommandHandler` for that world is a
+conflicting-impl error; remove the flag to handle user commands yourself.
+
+To use a different queue, implement the runtime traits `sillyecs::CommandSender` and
+`sillyecs::CommandReceiver` for it; the generated `WorldCommandSender`/`WorldCommandReceiver`
+follow from blanket impls. Because the runtime traits don't mention any generated type, a generic
+queue can implement them once for any command type, e.g. in a support crate. Below is an example
+based on [`crossbeam-channel`](https://docs.rs/crossbeam/latest/crossbeam/channel):
+
+```rust
+struct ChannelQueue<C> {
     sender: crossbeam_channel::Sender<C>,
     receiver: crossbeam_channel::Receiver<C>,
 }
 
-impl<C> CommandQueue<C> {
+impl<C> ChannelQueue<C> {
     pub fn new() -> Self {
         let (sender, receiver) = crossbeam_channel::unbounded();
         Self { sender, receiver }
     }
 }
 
-impl<C> sillyecs::CommandSender for CommandQueue<C> {
+impl<C> sillyecs::CommandSender for ChannelQueue<C> {
     type Command = C;
     type Error = crossbeam_channel::SendError<C>;
 
@@ -369,7 +515,7 @@ impl<C> sillyecs::CommandSender for CommandQueue<C> {
     }
 }
 
-impl<C> sillyecs::CommandReceiver for CommandQueue<C> {
+impl<C> sillyecs::CommandReceiver for ChannelQueue<C> {
     type Command = C;
     type Error = crossbeam_channel::TryRecvError;
 
@@ -381,30 +527,84 @@ impl<C> sillyecs::CommandReceiver for CommandQueue<C> {
         }
     }
 }
-
-type MyWorld = MainWorld<NoOpPhaseEvents, CommandQueue<WorldCommand<MyUserCommand>>>;
 ```
 
-For each world, the `WorldUserCommandHandler` trait must be implemented:
+### Changing an Entity's Archetype
+
+An entity's archetype is fixed when it is spawned; there is no operation that moves an entity to
+another archetype. (`promotions` did this, but bypasses the world's entity-location map and is
+deprecated.) Two patterns cover the need:
+
+**Despawn and respawn.** Remove the entity and spawn a new one, carrying the components over, in
+the target archetype. The new entity gets a new `EntityId`, so every stored reference to the old
+ID goes stale: `get_*` accessors return `None` for it. Do it in one place that sees both IDs, e.g.
+a user command handled by the world, where `despawn_by_id` and `spawn_<archetype>` act at once
+and return the new ID:
 
 ```rust
+#[derive(Debug)]
+enum MyUserCommand {
+    /// Moves a `ForegroundObject` to the background.
+    SendToBackground(EntityId),
+}
 
 impl<E, Q> WorldUserCommandHandler for MainWorld<E, Q>
 where
-    Q: WorldUserCommand
+    Q: WorldUserCommand<UserCommand = MyUserCommand>,
 {
     fn handle_user_command(&mut self, command: Self::UserCommand) {
-        warn!(?command, "Unhandled user command");
+        match command {
+            MyUserCommand::SendToBackground(id) => {
+                // Requires `PositionData: Clone`.
+                let Some(position) = self.get_position_component(id).map(|p| PositionData::clone(p))
+                else {
+                    return; // The entity is already gone.
+                };
+                if self.despawn_by_id(id).is_ok() {
+                    let new_id = self.spawn_background_object(BackgroundObjectEntityData { position });
+                    // Update whatever stored `id` to `new_id` here.
+                }
+            }
+        }
     }
 }
 ```
+
+Systems with `commands: true` can send `WorldCommand::DespawnEntity(id)` and
+`WorldCommand::SpawnEntity(ArchetypeEntityData::BackgroundObject(..))` instead. Commands are
+applied before and after each phase, not between systems, so the old entity stays visible to the
+rest of the phase. The sender never learns the new ID, and a `DespawnEntity` for an ID that no
+longer exists panics, while `despawn_by_id` returns an error.
+
+**One archetype, kind in the data.** If the entity changes kind often or other entities refer to
+it by ID, keep it in one archetype and express the kind as component data: an enum field or a
+dedicated component (`VehicleModel::Car`, `VehicleModel::Train`), and let systems branch on it.
+The `EntityId` stays stable. The cost: every kind carries the union of the components, and
+systems can no longer select kinds by archetype.
+
+### Entities or States for Bulk Data
+
+Large collections, such as thousands of track sections or wall segments, can be entities or a
+`Vec` inside a state. Rule of thumb:
+
+- **Use a state** for static or bulk data that is processed as a whole: loaded once, read by
+  systems or the renderer as one collection, no items spawned or despawned on their own, and no
+  system that runs per item. A state is passed whole to the systems and hooks that declare it,
+  and the scheduler treats it as one resource.
+- **Use entities** for things systems iterate one by one, that are spawned and despawned
+  individually, or that need per-item components (and the per-component iterators, lookups and
+  views that come with them).
+
+Entities cost an `EntityId` and an entity-location map entry each; a `Vec` in a state costs
+nothing beyond its items, but you manage indexing and change tracking yourself.
 
 ## Examples
 
 ### WGPU Shader Compilation
 
 Define the `WgpuRender` state, the `WgpuShader` component, a `WgpuShader` archetype that holds it, a `WgpuReinit`
-system phase and a `WgpuInitShader` system that uses the state to update the component:
+system phase and a `WgpuInitShader` system that uses the state to update the component. The generated code is
+included as `crate::engine` (`sillyecs::include_ecs!(pub(crate) mod engine)`), your types live in `crate::game`:
 
 ```yaml
 
@@ -441,12 +641,17 @@ systems:
         system: write
     outputs:
       - WgpuShader
+
+paths:
+  components: crate::game
+  states: crate::game
+  systems: crate::game
 ```
 
 Implement `WgpuShaderData` to hold shader definitions and the handle:
 
 ```rust
-use wgpu::{ShaderModule, ShaderModuleDescriptor, ShaderSource};
+use wgpu::{ShaderModule, ShaderModuleDescriptor};
 
 #[derive(Debug, Clone)]
 pub struct WgpuShaderData {
@@ -466,13 +671,15 @@ Implement the `WgpuInitShaderSystem` to compile and upload the shader:
 ```rust
 use std::convert::Infallible;
 use wgpu_resource_manager::DeviceId;
-use crate::engine::{ApplyWgpuInitShaderSystem, CreateSystem, PhaseEvents, SystemFactory, SystemWgpuReinitPhaseEvents, WgpuInitShaderSystem, WgpuShaderComponent};
-use crate::engine::phases::render::WgpuRenderState;
+use crate::engine::{ApplyWgpuInitShaderSystem, CreateSystem, WgpuInitShaderSystem, WgpuShaderComponent};
 
 #[derive(Debug, Default)]
 pub struct WgpuInitShaderSystemData {
     device_id: DeviceId
 }
+
+/// Your factory for the stateful systems, passed to `MainWorld::new`.
+pub struct SystemFactory;
 
 impl CreateSystem<WgpuInitShaderSystem> for SystemFactory {
     fn create(&self) -> WgpuInitShaderSystem {
@@ -480,6 +687,7 @@ impl CreateSystem<WgpuInitShaderSystem> for SystemFactory {
     }
 }
 
+// `WgpuRenderState` is your own state type (`Debug + Default`), next to this code.
 impl ApplyWgpuInitShaderSystem for WgpuInitShaderSystem {
     type Error = Infallible;
 
@@ -511,20 +719,30 @@ impl ApplyWgpuInitShaderSystem for WgpuInitShaderSystem {
 In your world, you can now instantiate shaders and get them back:
 
 ```rust
-fn register_example_shader<E, Q>(world: &MainWorld<E, Q>) -> WgpuShaderEntityRef {
+use wgpu::include_wgsl;
+use crate::engine::{EntityAccess, MainWorld, WgpuShaderEntityData, WgpuShaderEntityRef};
+
+fn register_example_shader<E, Q>(world: &mut MainWorld<E, Q>) -> WgpuShaderEntityRef<'_> {
     let entity_id = world.spawn_wgpu_shader(WgpuShaderEntityData {
         wgpu_shader: WgpuShaderData::new(include_wgsl!("shader.wgsl")),
     });
 
     // Get it back
-    self.get_wgpu_shader_entity(entity_id).unwrap()
+    world.get_wgpu_shader_entity(entity_id).unwrap()
 }
 ```
 
 Since the phase is marked manual, it has to be called explicitly:
 
 ```rust
-fn initialize_gpu_resources<E, Q>(world: &MainWorld<E, Q>) {
+use crate::engine::{SystemPhaseEvents, WorldCommandQueue, WorldUserCommandHandler};
+
+fn initialize_gpu_resources<E, Q>(world: &mut MainWorld<E, Q>)
+where
+    E: SystemPhaseEvents,
+    Q: WorldCommandQueue,
+    MainWorld<E, Q>: WorldUserCommandHandler<UserCommand = Q::UserCommand>,
+{
     world.apply_system_phase_wgpu_reinit();
 }
 ```

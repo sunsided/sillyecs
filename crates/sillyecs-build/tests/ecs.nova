@@ -1,0 +1,213 @@
+# tests/ecs.yaml in NOVA syntax (`nvf convert ecs.yaml --to nova`). Keep both files in sync:
+# the `nova` tests check that they generate the same code.
+@schema sillyecs@1.0.0
+
+allow_unsafe: true
+states:
+  - name: WgpuRender
+    description: The WGPU render state; will be initialized in the Render phase hooks
+  - name: ActiveCamera
+    description: The uniforms of the active camera.
+  - name: Input
+    description: The device input obtained from the window system.
+  - name: ResourceManager
+    description: The WGPU resource manager
+components:
+  - name: TimeOfDay
+  - name: Sun
+  - name: Skydome
+  - name: Fog
+  - name: AmbientLight
+  - name: Stars
+  - name: Camera
+  - name: CameraFpsController
+  - name: Position
+  - name: Transform
+  - name: Velocity
+  - name: Tile
+  - name: Health
+  - name: Collider
+  - name: Model
+  - name: Color
+  - name: BackgroundColor
+    description: The background color used for clearing the render buffer
+  - name: DynamicLight
+    description: A marker component for light entities
+  - name: WgpuShader
+    description: A WGPU shader
+  - name: TextureSource
+    description: The source of a texture, e.g. a file, or in-memory buffers
+  - name: WgpuTexture
+    description: A WGPU texture with a default view
+worlds:
+  - name: Main
+    archetypes:
+      - Environment
+      - Camera
+      - Cube
+      - Player
+      - Tile
+      - ForegroundObject
+      - BackgroundObject
+      - SceneBackground
+      - DynamicLight
+      - WgpuShader
+      - WgpuTexture
+archetypes:
+  - name: WgpuShader
+    components: [WgpuShader]
+  - name: WgpuTexture
+    components: [TextureSource, WgpuTexture]
+  - name: Environment
+    components: [TimeOfDay, Sun, Skydome, AmbientLight, Stars, Fog]
+  - name: Camera
+    components: [Camera, CameraFpsController]
+  - name: DynamicLight
+    components: [DynamicLight, Color, Position]
+  - name: Tile
+    components: [Tile, Position]
+  - name: Cube
+    description: A marching cube :)
+    components: [Position, Velocity, Transform, Model]
+  - name: Player
+    components: [Position, Velocity, Health]
+  - name: ForegroundObject
+    components: [Position, Collider]
+  - name: BackgroundObject
+    components: [Position]
+  - name: SceneBackground
+    description: The scene background.
+    components: [BackgroundColor]
+phases:
+  - name: Startup
+    manual: true
+  - name: WgpuReinit
+    manual: true
+  - name: FixedUpdate
+    fixed: 60Hz
+  - name: Update
+    on_request: true
+  - name: Render
+    manual: true
+    states:
+      - use: WgpuRender
+        begin_phase: write
+        end_phase: write
+systems:
+  - name: WgpuInitShader
+    phase: WgpuReinit
+    entities: true
+    postflight: true
+    states:
+      - use: WgpuRender
+        default: none
+        check: read
+        system: write
+      - use: ResourceManager
+        default: none
+        postflight: write
+        end_phase: write
+    outputs: [WgpuShader]
+  - name: WgpuInitTexture
+    phase: WgpuReinit
+    entities: true
+    postflight: true
+    states:
+      - use: WgpuRender
+        default: none
+        check: read
+        system: write
+      - use: ResourceManager
+        default: none
+        postflight: write
+        end_phase: write
+    inputs: [TextureSource]
+    outputs: [WgpuTexture]
+  - name: Camera
+    phase: Update
+    states:
+      - use: Input
+      - use: WgpuRender
+    outputs: [Camera, CameraFpsController]
+  - name: TimeOfDay
+    phase: FixedUpdate
+    context: true
+    outputs: [TimeOfDay]
+  - name: Sun
+    phase: FixedUpdate
+    inputs: [TimeOfDay]
+    outputs: [Sun, Skydome, AmbientLight]
+  - name: Fog
+    phase: FixedUpdate
+    inputs: [TimeOfDay]
+    outputs: [Fog]
+  - name: Stars
+    phase: FixedUpdate
+    inputs: [TimeOfDay]
+    outputs: [Stars]
+  - name: Physics
+    phase: FixedUpdate
+    context: true
+    inputs: [Velocity]
+    outputs: [Position]
+  - name: BackgroundColorCycle
+    phase: Update
+    context: true
+    outputs: [BackgroundColor]
+  - name: CameraRender
+    phase: Render
+    states:
+      - use: WgpuRender
+      - use: ActiveCamera
+        system: write
+    inputs: [Camera]
+  - name: FrameGlobals
+    phase: Render
+    inputs: [TimeOfDay, Sun, Fog, AmbientLight, Stars, Skydome]
+    states:
+      - use: WgpuRender
+        system: write
+  - name: RenderBackground
+    phase: Render
+    inputs: [BackgroundColor]
+    states:
+      - use: WgpuRender
+        system: write
+  - name: RenderSky
+    phase: Render
+    run_after: [RenderBackground]
+    inputs: [Skydome]
+    states:
+      - use: WgpuRender
+        system: write
+  - name: Render
+    phase: Render
+    run_after: [RenderSky]
+    inputs: [Position, Transform, Model]
+    states:
+      - use: WgpuRender
+        system: write
+  - name: TileRender
+    phase: Render
+    run_after: [RenderSky]
+    inputs: [Tile, Position]
+    states:
+      - use: WgpuRender
+        system: write
+  - name: DynamicLight
+    context: true
+    phase: Render
+    run_after: [RenderSky]
+    states:
+      - use: WgpuRender
+        system: write
+    inputs: [Color]
+    outputs: [DynamicLight]
+  - name: VgaBlit
+    description: If retro rendering is enabled, this system blits the VGA offscreen buffer to the screen
+    phase: Render
+    run_after: [Render]
+    inputs: [BackgroundColor]
+    states:
+      - use: WgpuRender
+        system: write
