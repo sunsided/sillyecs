@@ -190,14 +190,10 @@ archetypes:
     components:
       - Position
       - Collider
-    promotions:         # deprecated: bypasses world entity-location map; despawn+respawn instead
-      - BackgroundObject
 
   - name: BackgroundObject
     components:
       - Position
-    promotions:         # deprecated: see above
-      - ForegroundObject
 
 views:
   - name: Movable        # auto-resolves to Particle and Player (both have Position + Velocity)
@@ -340,7 +336,7 @@ EcsCode::generate_nova(BufReader::new(file))?.write_files()?;
 
 ```
 # ecs.nova
-@schema sillyecs@1.3.0
+@schema sillyecs@2.0.0
 
 components:
   - name: Position
@@ -556,10 +552,8 @@ pub struct TrafficPlayerReads<'a> {
 //     player_reads: Option<TrafficPlayerReads<'_>>,
 ```
 
-The limit holds per world. The build rejects a promotion to a singleton archetype, since a
-promotion moves every entity of its source archetype. A singleton archetype's accessor is named
-after the archetype, so an archetype whose name clashes with a world method (e.g. `Len`) fails to
-compile.
+The limit holds per world. A singleton archetype's accessor is named after the archetype, so an
+archetype whose name clashes with a world method (e.g. `Len`) fails to compile.
 
 ### Infallible Systems
 
@@ -739,8 +733,7 @@ impl<C> sillyecs::CommandReceiver for ChannelQueue<C> {
 ### Changing an Entity's Archetype
 
 An entity's archetype is fixed when it is spawned; there is no operation that moves an entity to
-another archetype. (`promotions` did this, but bypasses the world's entity-location map and is
-deprecated.) Two patterns cover the need:
+another archetype. Two patterns cover the need:
 
 **Despawn and respawn.** Remove the entity and spawn a new one, carrying the components over, in
 the target archetype. The new entity gets a new `EntityId`, so every stored reference to the old

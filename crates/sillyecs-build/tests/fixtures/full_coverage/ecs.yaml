@@ -2,7 +2,6 @@
 #   - non-trivial command queue with a real `UserCommand` type (see user.rs)
 #   - a phase with partial-hook state-use entries (`Render` phase below)
 #   - at least one archetype with `allow_unsafe: false` (file-level default)
-#   - promotions (Particle -> LivingParticle)
 #   - frontload (generated unconditionally, exercised by archetype shape)
 #   - system with `lookup`
 #   - at least one fixed-step phase (`FixedUpdate`)
@@ -48,7 +47,6 @@ components:
 archetypes:
   - name: Particle
     components: [Position, Velocity]
-    promotions: [LivingParticle]
   - name: LivingParticle
     components: [Position, Velocity, Health]
   - name: Decoration

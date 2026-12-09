@@ -4,11 +4,10 @@ use sillyecs_build::{EcsCode, EcsError};
 use std::io::BufReader;
 
 /// Generates the ECS for a `Particle` archetype and a singleton `Player`, with `Traffic` reading
-/// the player and the given `promotions` on `Particle`. `Draw` keeps the phase from having a
-/// single system, which would make the parallel runner fall back to the sequential one.
-fn generate(promotions: &str) -> Result<EcsCode, EcsError> {
-    let yaml = format!(
-        r"
+/// the player. `Draw` keeps the phase from having a single system, which would make the parallel
+/// runner fall back to the sequential one.
+fn generate() -> Result<EcsCode, EcsError> {
+    let yaml = r"
 components:
   - name: Position
   - name: Speed
@@ -16,7 +15,6 @@ components:
 archetypes:
   - name: Particle
     components: [Position, Speed]
-    promotions: [{promotions}]
   - name: Player
     components: [Position, Driver]
     singleton: true
@@ -35,8 +33,7 @@ systems:
   - name: Draw
     phase: Update
     inputs: [Driver]
-"
-    );
+";
     EcsCode::generate(BufReader::new(yaml.as_bytes()))
 }
 
@@ -44,7 +41,7 @@ systems:
 /// it from the read columns only.
 #[test]
 fn singleton_reads_are_an_option_of_references() {
-    let code = generate("").expect("Failed to build ECS");
+    let code = generate().expect("Failed to build ECS");
 
     assert!(code.systems.contains("pub driver: &'a DriverComponent,"));
     assert!(
@@ -64,7 +61,7 @@ fn singleton_reads_are_an_option_of_references() {
 /// whose signature cannot report the error.
 #[test]
 fn singleton_spawns_are_fallible() {
-    let code = generate("").expect("Failed to build ECS");
+    let code = generate().expect("Failed to build ECS");
 
     assert_eq!(
         code.world
@@ -80,17 +77,4 @@ fn singleton_spawns_are_fallible() {
     assert!(!code.world.contains("pub fn particle(&self)"));
     assert!(!code.world.contains("Spawn<PlayerEntityData>"));
     assert!(code.world.contains("Spawn<ParticleEntityData>"));
-}
-
-/// A promotion moves every entity of its source, so it must not target a singleton.
-#[test]
-fn promotion_to_a_singleton_is_rejected() {
-    let Err(error) = generate("Player") else {
-        panic!("generation must fail");
-    };
-    assert!(
-        matches!(&error, EcsError::PromotionToSingleton(source, target)
-            if source == "ParticleArchetype" && target == "PlayerArchetype"),
-        "{error}"
-    );
 }

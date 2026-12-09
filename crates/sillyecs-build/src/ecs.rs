@@ -46,9 +46,8 @@ impl Ecs {
         self.assign_ids()?;
         self.paths.finish()?;
 
-        let cloned_archetypes = self.archetypes.clone();
         for archetype in &mut self.archetypes {
-            archetype.finish(&self.components, &cloned_archetypes);
+            archetype.finish(&self.components);
         }
 
         for system in &mut self.systems {
@@ -193,12 +192,6 @@ pub enum EcsError {
         "System {0} has no inputs, outputs or entities to iterate. Declare at least one component or set `entities: true`."
     )]
     SystemWithoutComponents(String),
-    #[error("Promotion of archetype '{0}' to itself is not allowed.")]
-    PromotionToSelf(String),
-    #[error(
-        "Archetype '{0}' promotes to singleton archetype '{1}', which would move all its entities into an archetype that holds at most one."
-    )]
-    PromotionToSingleton(String, String),
     #[error("System {1} uses undefined phase '{0}'.")]
     MissingPhase(String, String),
     /// Phase `{0}` is both `manual` and fixed-time. A manual phase only runs through its
@@ -325,30 +318,8 @@ impl Ecs {
             }
             archetype_component_sets
                 .insert(component_set.clone(), archetype.name.type_name.clone());
-
-            if archetype.promotions.contains(&archetype.name) {
-                return Err(EcsError::PromotionToSelf(archetype.name.type_name.clone()));
-            }
-
-            self.ensure_no_promotion_to_singleton(archetype)?;
         }
         Ok(())
-    }
-
-    /// Rejects promotions of `archetype` to a singleton archetype: a promotion moves every entity
-    /// of the source archetype, which would break the target's limit of one entity.
-    fn ensure_no_promotion_to_singleton(&self, archetype: &Archetype) -> Result<(), EcsError> {
-        let target = self
-            .archetypes
-            .iter()
-            .find(|target| target.singleton && archetype.promotions.contains(&target.name));
-        match target {
-            Some(target) => Err(EcsError::PromotionToSingleton(
-                archetype.name.type_name.clone(),
-                target.name.type_name.clone(),
-            )),
-            None => Ok(()),
-        }
     }
 
     /// Ensure that all states are valid.
