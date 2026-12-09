@@ -1,3 +1,14 @@
+{#- Emits the state parameters of one lifecycle hook: `<prefix><field>: &<Type>,` for a
+    `read` access, `&mut <Type>` for a `write` one, nothing for `none`. -#}
+{%- macro state_params(states, hook, prefix, path) %}
+{%- for state in states %}
+{%- if state[hook] == "read" %}
+    {{ prefix }}{{ state.use.field }}: &{{ path }}{{ state.use.type }},
+{%- elif state[hook] == "write" %}
+    {{ prefix }}{{ state.use.field }}: &mut {{ path }}{{ state.use.type }},
+{%- endif %}
+{%- endfor %}
+{%- endmacro -%}
 /// The ID of a [`System`].
 #[derive(Debug, Copy, Clone, Ord, PartialOrd, Eq, PartialEq)]
 #[repr(u32)]
@@ -232,18 +243,7 @@ impl System{{ phase.name.type }}Events for NoOpPhaseEvents {
     fn on_begin_phase(
         &mut self,
         _context: &::sillyecs::FrameContext,
-        {%- for state in phase.states %}
-            {%- set access = state.begin_phase | default("none") %}
-            {%- if access == "none" %}
-                {# skip #}
-            {%- elif access == "read" %}
-                _{{ state.use.field }}: &{{ ecs.paths.states }}{{ state.use.type }},
-            {%- elif access == "write" %}
-                _{{ state.use.field }}: &mut {{ ecs.paths.states }}{{ state.use.type }},
-            {%- else %}
-                todo!("Invalid state use in ECS construction"),
-            {%- endif %}
-        {%- endfor %}
+        {{- state_params(phase.states, "begin_phase", "_", ecs.paths.states) }}
     ) -> Result<(), Self::Error> {
         Ok(())
     }
@@ -253,18 +253,7 @@ impl System{{ phase.name.type }}Events for NoOpPhaseEvents {
         &mut self,
         _result: Option<Self::Result>,
         _context: &::sillyecs::FrameContext,
-        {%- for state in phase.states %}
-            {%- set access = state.end_phase | default("none") %}
-            {%- if access == "none" %}
-                {# skip #}
-            {%- elif access == "read" %}
-                _{{ state.use.field }}: &{{ ecs.paths.states }}{{ state.use.type }},
-            {%- elif access == "write" %}
-                _{{ state.use.field }}: &mut {{ ecs.paths.states }}{{ state.use.type }},
-            {%- else %}
-                todo!("Invalid state use in ECS construction"),
-            {%- endif %}
-        {%- endfor %}
+        {{- state_params(phase.states, "end_phase", "_", ecs.paths.states) }}
     ) -> Result<(), Self::Error> {
         Ok(())
     }
@@ -284,18 +273,7 @@ pub trait System{{ phase.name.type }}Events {
     fn on_begin_phase(
         &mut self,
         context: &::sillyecs::FrameContext,
-        {%- for state in phase.states %}
-            {%- set access = state.begin_phase | default("none") %}
-            {%- if access == "none" %}
-                {# skip #}
-            {%- elif access == "read" %}
-                {{ state.use.field }}: &{{ ecs.paths.states }}{{ state.use.type }},
-            {%- elif access == "write" %}
-                {{ state.use.field }}: &mut {{ ecs.paths.states }}{{ state.use.type }},
-            {%- else %}
-                todo!("Invalid state use in ECS construction"),
-            {%- endif %}
-        {%- endfor %}
+        {{- state_params(phase.states, "begin_phase", "", ecs.paths.states) }}
     ) -> Result<Self::Result, Self::Error>;
 
     /// Executed at the end of the phase (after all systems).
@@ -306,18 +284,7 @@ pub trait System{{ phase.name.type }}Events {
         &mut self,
         result: Option<Self::Result>,
         context: &::sillyecs::FrameContext,
-        {%- for state in phase.states %}
-            {%- set access = state.end_phase | default("none") %}
-            {%- if access == "none" %}
-                {# skip #}
-            {%- elif access == "read" %}
-                {{ state.use.field }}: &{{ ecs.paths.states }}{{ state.use.type }},
-            {%- elif access == "write" %}
-                {{ state.use.field }}: &mut {{ ecs.paths.states }}{{ state.use.type }},
-            {%- else %}
-                todo!("Invalid state use in ECS construction"),
-            {%- endif %}
-        {%- endfor %}
+        {{- state_params(phase.states, "end_phase", "", ecs.paths.states) }}
     ) -> Result<(), Self::Error>;
 }
 {%- endfor %}
@@ -375,18 +342,7 @@ pub trait Apply{{ system.name.type }}: System {
         {%- if system.needs_context %}
         context: &::sillyecs::FrameContext,
         {%- endif %}
-        {%- for state in system.states %}
-            {%- set access = state.check | default("none") %}
-            {%- if access == "none" %}
-                {# skip #}
-            {%- elif access == "read" %}
-                {{ state.use.field }}: &{{ ecs.paths.states }}{{ state.use.type }},
-            {%- elif access == "write" %}
-                {{ state.use.field }}: &mut {{ ecs.paths.states }}{{ state.use.type }},
-            {%- else %}
-                todo!("Invalid state use in ECS construction"),
-            {%- endif %}
-        {%- endfor %}
+        {{- state_params(system.states, "check", "", ecs.paths.states) }}
     ) -> bool {
         true
     }
@@ -402,18 +358,7 @@ pub trait Apply{{ system.name.type }}: System {
         {%- if system.needs_context %}
         context: &::sillyecs::FrameContext,
         {%- endif %}
-        {%- for state in system.states %}
-            {%- set access = state.begin_phase | default("none") %}
-            {%- if access == "none" %}
-                {# skip #}
-            {%- elif access == "read" %}
-                {{ state.use.field }}: &{{ ecs.paths.states }}{{ state.use.type }},
-            {%- elif access == "write" %}
-                {{ state.use.field }}: &mut {{ ecs.paths.states }}{{ state.use.type }},
-            {%- else %}
-                todo!("Invalid state use in ECS construction"),
-            {%- endif %}
-        {%- endfor %}
+        {{- state_params(system.states, "begin_phase", "", ecs.paths.states) }}
     ){% if system.fallible %} -> Result<(), Self::Error> {
         Ok(())
     }{% else %} {}{% endif %}
@@ -429,18 +374,7 @@ pub trait Apply{{ system.name.type }}: System {
         {%- if system.needs_context %}
         context: &::sillyecs::FrameContext,
         {%- endif %}
-        {%- for state in system.states %}
-            {%- set access = state.end_phase | default("none") %}
-            {%- if access == "none" %}
-                {# skip #}
-            {%- elif access == "read" %}
-                {{ state.use.field }}: &{{ ecs.paths.states }}{{ state.use.type }},
-            {%- elif access == "write" %}
-                {{ state.use.field }}: &mut {{ ecs.paths.states }}{{ state.use.type }},
-            {%- else %}
-                todo!("Invalid state use in ECS construction"),
-            {%- endif %}
-        {%- endfor %}
+        {{- state_params(system.states, "end_phase", "", ecs.paths.states) }}
     ){% if system.fallible %} -> Result<(), Self::Error> {
         Ok(())
     }{% else %} {}{% endif %}
@@ -467,18 +401,7 @@ pub trait Apply{{ system.name.type }}: System {
         {%- if (system.lookup | count) > 0 %}
         lookup: &dyn {{system.name.raw}}ComponentLookup,
         {%- endif -%}
-        {%- for state in system.states %}
-            {%- set access = state.preflight | default("none") %}
-            {%- if access == "none" %}
-                {# skip #}
-            {%- elif access == "read" %}
-                {{ state.use.field }}: &{{ ecs.paths.states }}{{ state.use.type }},
-            {%- elif access == "write" %}
-                {{ state.use.field }}: &mut {{ ecs.paths.states }}{{ state.use.type }},
-            {%- else %}
-                todo!("Invalid state use in ECS construction"),
-            {%- endif %}
-        {%- endfor %}
+        {{- state_params(system.states, "preflight", "", ecs.paths.states) }}
         {%- if system.needs_entities %}
         entities: &[::sillyecs::EntityId],
         {%- endif %}
@@ -516,18 +439,7 @@ pub trait Apply{{ system.name.type }}: System {
         {%- if (system.lookup | count) > 0 %}
         lookup: &dyn {{system.name.raw}}ComponentLookup,
         {%- endif -%}
-        {%- for state in system.states %}
-            {%- set access = state.postflight | default("none") %}
-            {%- if access == "none" %}
-                {# skip #}
-            {%- elif access == "read" %}
-                {{ state.use.field }}: &{{ ecs.paths.states }}{{ state.use.type }},
-            {%- elif access == "write" %}
-                {{ state.use.field }}: &mut {{ ecs.paths.states }}{{ state.use.type }},
-            {%- else %}
-                todo!("Invalid state use in ECS construction"),
-            {%- endif %}
-        {%- endfor %}
+        {{- state_params(system.states, "postflight", "", ecs.paths.states) }}
         {%- if system.needs_entities %}
         entities: &[::sillyecs::EntityId],
         {%- endif %}
@@ -566,18 +478,7 @@ pub trait Apply{{ system.name.type }}: System {
         {%- if system.needs_context %}
         context: &::sillyecs::FrameContext,
         {%- endif %}
-        {%- for state in system.states %}
-            {%- set access = state.system | default("none") %}
-            {%- if access == "none" %}
-                {# skip #}
-            {%- elif access == "read" %}
-                {{ state.use.field }}: &{{ ecs.paths.states }}{{ state.use.type }},
-            {%- elif access == "write" %}
-                {{ state.use.field }}: &mut {{ ecs.paths.states }}{{ state.use.type }},
-            {%- else %}
-                todo!("Invalid state use in ECS construction"),
-            {%- endif %}
-        {%- endfor %}
+        {{- state_params(system.states, "system", "", ecs.paths.states) }}
         {%- if system.needs_entities %}
         entity: ::sillyecs::EntityId,
         {%- endif %}
@@ -616,18 +517,7 @@ pub trait Apply{{ system.name.type }}: System {
         {%- if system.needs_context %}
         context: &::sillyecs::FrameContext,
         {%- endif %}
-        {%- for state in system.states %}
-            {%- set access = state.system | default("none") %}
-            {%- if access == "none" %}
-                {# skip #}
-            {%- elif access == "read" %}
-                {{ state.use.field }}: &{{ ecs.paths.states }}{{ state.use.type }},
-            {%- elif access == "write" %}
-                {{ state.use.field }}: &mut {{ ecs.paths.states }}{{ state.use.type }},
-            {%- else %}
-                todo!("Invalid state use in ECS construction"),
-            {%- endif %}
-        {%- endfor %}
+        {{- state_params(system.states, "system", "", ecs.paths.states) }}
         {%- if system.needs_entities %}
         entities: &[::sillyecs::EntityId],
         {%- endif %}
@@ -693,18 +583,7 @@ pub trait Apply{{ system.name.type }}: System {
         {%- if system.needs_context %}
         context: &::sillyecs::FrameContext,
         {%- endif %}
-        {%- for state in system.states %}
-            {%- set access = state.system | default("none") %}
-            {%- if access == "none" %}
-                {# skip #}
-            {%- elif access == "read" %}
-                {{ state.use.field }}: &{{ ecs.paths.states }}{{ state.use.type }},
-            {%- elif access == "write" %}
-                {{ state.use.field }}: &mut {{ ecs.paths.states }}{{ state.use.type }},
-            {%- else %}
-                todo!("Invalid state use in ECS construction"),
-            {%- endif %}
-        {%- endfor %}
+        {{- state_params(system.states, "system", "", ecs.paths.states) }}
         {%- if system.needs_entities %}
         entities: [&[::sillyecs::EntityId]; {{ system.affected_archetype_count }}],
         {%- endif %}
@@ -775,17 +654,7 @@ impl {{ system.name.type }} {
         {%- if system.needs_context %}
         context: &::sillyecs::FrameContext,
         {%- endif %}
-        {%- for state in system.states %}
-            {%- set access = state.system | default("none") %}
-            {%- if access == "none" %}{# skip #}
-            {%- elif access == "read" %}
-        {{ state.use.field }}: &{{ ecs.paths.states }}{{ state.use.type }},
-            {%- elif access == "write" %}
-        {{ state.use.field }}: &mut {{ ecs.paths.states }}{{ state.use.type }},
-            {%- else %}
-                todo!("Invalid state use in ECS construction"),
-            {%- endif %}
-        {%- endfor %}
+        {{- state_params(system.states, "system", "", ecs.paths.states) }}
         {%- if system.needs_entities %}
         entities: &[::sillyecs::EntityId],
         {%- endif %}
@@ -849,17 +718,7 @@ impl {{ system.name.type }} {
         {%- if system.needs_context %}
         context: &::sillyecs::FrameContext,
         {%- endif %}
-        {%- for state in system.states %}
-            {%- set access = state.system | default("none") %}
-            {%- if access == "none" %}{# skip #}
-            {%- elif access == "read" %}
-        {{ state.use.field }}: &{{ ecs.paths.states }}{{ state.use.type }},
-            {%- elif access == "write" %}
-        {{ state.use.field }}: &mut {{ ecs.paths.states }}{{ state.use.type }},
-            {%- else %}
-                todo!("Invalid state use in ECS construction"),
-            {%- endif %}
-        {%- endfor %}
+        {{- state_params(system.states, "system", "", ecs.paths.states) }}
         {%- if system.needs_entities %}
         entities: [&[::sillyecs::EntityId]; {{ system.affected_archetype_count }}],
         {%- endif %}

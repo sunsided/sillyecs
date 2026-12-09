@@ -448,6 +448,26 @@ pub enum FixedTiming {
     FixedSecs(f32),
 }
 
+impl FixedTiming {
+    /// Whether this is a usable step: `None`, `Fixed`, or a step whose length in seconds and
+    /// rate in hertz are both positive and finite.
+    ///
+    /// A zero or negative step would make the generated accumulator loop run forever, and an
+    /// infinite or NaN one would be emitted as a non-Rust literal such as `inf`.
+    pub(crate) fn is_valid(self) -> bool {
+        /// Whether `value` and its reciprocal are both positive and finite.
+        fn is_valid_step(value: f32) -> bool {
+            let reciprocal = value.recip();
+            value.is_finite() && value > 0.0 && reciprocal.is_finite() && reciprocal > 0.0
+        }
+
+        match self {
+            Self::None | Self::Fixed => true,
+            Self::FixedHertz(value) | Self::FixedSecs(value) => is_valid_step(value),
+        }
+    }
+}
+
 /// Reads the text of a `fixed` phase setting.
 ///
 /// A boolean is read as its text, so that `fixed: true` also works in formats that type it as a

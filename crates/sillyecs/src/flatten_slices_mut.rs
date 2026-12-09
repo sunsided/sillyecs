@@ -3,21 +3,23 @@ use std::iter::FusedIterator;
 /// A mutable iterator over a slice of slices.
 ///
 /// Presents the inner slices as one contiguous set of mutable references.
+///
+/// Every item is yielded at most once and the iterator cannot be rewound, so no two
+/// references it hands out ever alias.
 pub struct FlattenSlicesMut<'a, T> {
+    /// The slices to iterate, in order.
     slices: Box<[&'a mut [T]]>,
-    front: (usize, usize), // (slice index, element index)
+    /// The position of the next item: (slice index, element index). Only moves forward.
+    front: (usize, usize),
 }
 
 impl<'a, T> FlattenSlicesMut<'a, T> {
+    /// Creates an iterator over `slices`, in order.
     pub fn new<const N: usize>(slices: [&'a mut [T]; N]) -> Self {
         Self {
             slices: Box::new(slices),
             front: (0, 0),
         }
-    }
-
-    pub fn reset(&mut self) {
-        self.front = (0, 0);
     }
 }
 
@@ -30,8 +32,8 @@ impl<'a, T> Iterator for FlattenSlicesMut<'a, T> {
             let slice = &mut self.slices[slice_idx];
 
             if elem_idx < slice.len() {
-                // SAFETY: We return exactly one &mut reference per item,
-                // and update `front` immediately after.
+                // SAFETY: `front` only moves forward, so each item is handed out exactly
+                // once and the returned references never alias.
                 let item = unsafe {
                     self.front.1 += 1;
 
@@ -73,24 +75,24 @@ impl<'a, T> FusedIterator for FlattenSlicesMut<'a, T> {}
 mod tests {
     use super::*;
 
+    /// Iterates all slices in order, skipping empty ones, and writes through the items.
     #[test]
     fn test_forward() {
-        let s1 = &mut [1, 2][..];
-        let s2 = &mut [3][..];
-        let s3 = &mut [][..];
-        let s4 = &mut [4, 5, 6][..];
+        let mut s1 = [1, 2];
+        let mut s2 = [3];
+        let mut s3: [i32; 0] = [];
+        let mut s4 = [4, 5, 6];
 
-        let mut iter = FlattenSlicesMut::new([s1, s2, s3, s4]);
-
-        let size = iter.len();
-        assert_eq!(size, 6);
+        let mut iter = FlattenSlicesMut::new([&mut s1[..], &mut s2, &mut s3, &mut s4]);
+        assert_eq!(iter.len(), 6);
         assert_eq!(iter.size_hint(), (6, Some(6)));
 
-        // Mutate an entry
-        let first = iter.next().unwrap();
-        *first = 10;
-        iter.reset();
+        *iter.next().unwrap() = 10;
+        assert_eq!(iter.len(), 5);
+        for item in iter {
+            *item += 100;
+        }
 
-        assert_eq!(iter.map(|a| *a).collect::<Vec<i32>>(), &[10, 2, 3, 4, 5, 6]);
+        assert_eq!((s1, s2, s4), ([10, 102], [103], [104, 105, 106]));
     }
 }

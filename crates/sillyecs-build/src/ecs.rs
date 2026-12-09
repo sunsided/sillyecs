@@ -215,6 +215,12 @@ pub enum EcsError {
         "Phase '{0}' is marked both `manual` and `on_request`. Requests are only serviced by `apply_system_phases`, which skips manual phases; remove one of the two settings."
     )]
     ManualOnRequestPhase(String),
+    /// Phase `{0}` has a `fixed` step that is zero, negative, infinite or NaN. Such a step
+    /// would make the fixed-time loop run forever or emit code that does not compile.
+    #[error(
+        "Phase '{0}' has an invalid `fixed` step; use a positive, finite timing such as `60 Hz` or `0.01666 s`."
+    )]
+    InvalidFixedTiming(String),
     #[error("World {0} uses no archetypes.")]
     WorldWithoutArchetypes(String),
     #[error("World {1} uses undefined archetype {0}.")]
@@ -346,10 +352,12 @@ impl Ecs {
     }
 
     /// Ensure that all states are valid.
+    ///
+    /// Names are compared by their generated type name, so `Render` and `RenderState` clash.
     pub(crate) fn ensure_state_consistency(&self) -> Result<(), EcsError> {
         let mut set = HashSet::new();
         for state in &self.states {
-            if !set.insert(state.name.clone()) {
+            if !set.insert(state.name.type_name.as_str()) {
                 return Err(EcsError::StateDefinedMultipleTimes(
                     state.name.type_name_raw.clone(),
                 ));
@@ -378,10 +386,16 @@ impl Ecs {
         Ok(())
     }
 
+    /// Ensures components are declared once and every archetype and system uses declared ones.
+    ///
+    /// Duplicates are found by their generated type name, so `Position` and
+    /// `PositionComponent`, which both become `PositionComponent`, clash.
     pub(crate) fn ensure_component_consistency(&self) -> Result<(), EcsError> {
         let mut defined_components = HashSet::new();
+        let mut defined_types = HashSet::new();
         for component in &self.components {
-            if !defined_components.insert(&component.name) {
+            defined_components.insert(&component.name);
+            if !defined_types.insert(component.name.type_name.as_str()) {
                 return Err(EcsError::DuplicateComponentDefinition(
                     component.name.type_name.clone(),
                 ));
@@ -453,7 +467,7 @@ impl Ecs {
 
         let mut seen_view_names = HashSet::new();
         for view in &self.views {
-            if !seen_view_names.insert(&view.name) {
+            if !seen_view_names.insert(view.name.type_name.as_str()) {
                 return Err(EcsError::DuplicateView(view.name.type_name_raw.clone()));
             }
 
@@ -508,8 +522,15 @@ impl Ecs {
     /// - [`EcsError::ManualFixedPhase`] if a manual phase also sets `fixed`.
     /// - [`EcsError::ManualOnRequestPhase`] if a manual phase also sets `on_request`.
     /// - [`EcsError::MissingStateInPhase`] if a phase uses a state that is not declared.
+    /// - [`EcsError::InvalidFixedTiming`] if a phase's `fixed` step is not positive and finite.
     pub(crate) fn ensure_phase_consistency(&self) -> Result<(), EcsError> {
         for phase in &self.phases {
+            if !phase.fixed_input.is_valid() {
+                return Err(EcsError::InvalidFixedTiming(
+                    phase.name.type_name_raw.clone(),
+                ));
+            }
+
             for state in &phase.states {
                 if !self
                     .states
@@ -542,7 +563,7 @@ impl Ecs {
     pub(crate) fn ensure_world_consistency(&mut self) -> Result<(), EcsError> {
         let mut seen_names = HashSet::new();
         for world in &self.worlds {
-            if !seen_names.insert(&world.name) {
+            if !seen_names.insert(world.name.type_name.as_str()) {
                 return Err(EcsError::DuplicateWorld(world.name.type_name_raw.clone()));
             }
         }
@@ -571,7 +592,7 @@ impl Ecs {
         // otherwise silently collapse duplicates onto the last phase declared).
         let mut seen_names = HashSet::new();
         for system in &self.systems {
-            if !seen_names.insert(&system.name) {
+            if !seen_names.insert(system.name.type_name.as_str()) {
                 return Err(EcsError::DuplicateSystem(system.name.type_name_raw.clone()));
             }
         }

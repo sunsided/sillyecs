@@ -34,8 +34,11 @@
 //!    edge out of the lexicographically *greatest* writer is the one that cannot be honored.
 //!    Being overruled by a `run_after` chain is the user's intent and stays silent; being
 //!    overruled by other data dependencies emits a `cargo:warning`.
-//! 2. Writer-vs-writer pairs have no natural direction and prefer the alphabetically-earlier
-//!    name as predecessor. They are visited in name-pair order.
+//!    A pair where each side writes something the other only reads is such a cycle of length
+//!    two: both directions are preferred, one is honored and the other warns.
+//! 2. Writer-vs-writer pairs (they share only resources both write) have no natural direction
+//!    and prefer the alphabetically-earlier name as predecessor. They are visited in name-pair
+//!    order.
 //!
 //! After Kahn's algorithm produces a layer, the layer is also sorted by name, so the sequential
 //! call order *within* a parallel group is independent of YAML declaration order.
@@ -137,6 +140,34 @@ fn find_cycle(graph: &HashMap<SystemId, HashSet<SystemId>>) -> Option<Vec<(Syste
     None
 }
 
+/// Whether `writer` writes a resource that `reader` uses but never writes.
+///
+/// Such a pair prefers `writer` → `reader`, so the reader sees this tick's data.
+fn feeds(writer: &System, reader: &System) -> bool {
+    writer
+        .dependencies
+        .iter()
+        .filter(|written| written.access == Access::Write)
+        .any(|written| {
+            let mut uses = reader
+                .dependencies
+                .iter()
+                .filter(|used| used.resource == written.resource)
+                .peekable();
+            uses.peek().is_some() && uses.all(|used| used.access == Access::Read)
+        })
+}
+
+/// Whether `a` and `b` both write at least one shared resource.
+fn both_write(a: &System, b: &System) -> bool {
+    a.dependencies.iter().any(|da| {
+        da.access == Access::Write
+            && b.dependencies
+                .iter()
+                .any(|db| db.access == Access::Write && db.resource == da.resource)
+    })
+}
+
 /// Builds the cycle path (`[n0, n1, ..., n_{k-1}, n0]`) from cycle edges produced by
 /// [`find_cycle`].
 fn cycle_path(
@@ -216,8 +247,11 @@ pub fn schedule_systems(systems: &[System]) -> Result<Vec<Vec<SystemId>>, EcsErr
     }
 
     // Classify resource conflicts per unordered pair.
-    // - Writer-vs-reader (only one side writes a shared resource): prefer writer → reader.
-    // - Writer-vs-writer (both write a shared resource): prefer the name-earlier predecessor.
+    // - Writer-vs-reader (one side writes a resource the other only reads): prefer
+    //   writer → reader. If each side feeds the other, both directions are preferred; the
+    //   commit loop keeps one and warns about the other.
+    // - Writer-vs-writer (they share only written resources): prefer the name-earlier
+    //   predecessor.
     let mut write_read: Vec<(SystemId, SystemId)> = Vec::new();
     let mut write_write: Vec<(SystemId, SystemId)> = Vec::new();
     for a in systems {
@@ -225,19 +259,12 @@ pub fn schedule_systems(systems: &[System]) -> Result<Vec<Vec<SystemId>>, EcsErr
             if a.id >= b.id {
                 continue;
             }
-            let a_writes_shared = a.dependencies.iter().any(|da| {
-                da.access == Access::Write
-                    && b.dependencies.iter().any(|db| db.resource == da.resource)
-            });
-            let b_writes_shared = b.dependencies.iter().any(|db| {
-                db.access == Access::Write
-                    && a.dependencies.iter().any(|da| da.resource == db.resource)
-            });
-            match (a_writes_shared, b_writes_shared) {
-                (false, false) => {}
+
+            match (feeds(a, b), feeds(b, a)) {
                 (true, false) => write_read.push((a.id, b.id)),
                 (false, true) => write_read.push((b.id, a.id)),
-                (true, true) => {
+                (true, true) => write_read.extend([(a.id, b.id), (b.id, a.id)]),
+                (false, false) if both_write(a, b) => {
                     let a_name = &name_by_id[&a.id].type_name_raw;
                     let b_name = &name_by_id[&b.id].type_name_raw;
                     if a_name < b_name {
@@ -246,6 +273,7 @@ pub fn schedule_systems(systems: &[System]) -> Result<Vec<Vec<SystemId>>, EcsErr
                         write_write.push((b.id, a.id));
                     }
                 }
+                (false, false) => {}
             }
         }
     }
@@ -490,6 +518,21 @@ mod tests {
             vec![(0, "AlphaWriter"), (1, "ZuluWriter")],
             "alphabetically-earlier name must run first regardless of SystemId",
         );
+    }
+
+    /// Both systems write `y`, but only `Zulu` feeds the other (`Alpha` reads `x`, which `Zulu`
+    /// writes). Running `Zulu` first breaks nothing, so the writer → reader preference wins
+    /// over the name order that would let `Alpha` read last tick's `x`.
+    #[test]
+    fn writer_before_reader_beats_name_order_when_both_write() {
+        let systems = vec![
+            create_system(1, "Alpha", vec!["x"], vec!["y"], vec![]),
+            create_system(2, "Zulu", vec![], vec!["x", "y"], vec![]),
+        ];
+
+        let sorted = schedule_systems(&systems).unwrap();
+
+        assert_eq!(sorted, vec![vec![SystemId(2)], vec![SystemId(1)]]);
     }
 
     /// Three-system resource cycle (no bidirectional pair). The writer → reader preference out of

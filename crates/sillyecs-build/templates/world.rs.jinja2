@@ -1,3 +1,14 @@
+{#- Emits the state arguments of one lifecycle hook: `&self.states.<field>,` for a `read`
+    access, `&mut self.states.<field>,` for a `write` one, nothing for `none`. -#}
+{%- macro state_args(states, hook) %}
+{%- for state in states %}
+{%- if state[hook] == "read" %}
+    &self.states.{{ state.use.field }},
+{%- elif state[hook] == "write" %}
+    &mut self.states.{{ state.use.field }},
+{%- endif %}
+{%- endfor %}
+{%- endmacro -%}
 /// A command in the [`World`](::sillyecs::World).
 // Variant sizes follow the user's component sizes; boxing would cost an allocation per spawn.
 #[allow(dead_code, clippy::large_enum_variant)]
@@ -440,9 +451,17 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
         }
     }
 
-    /// Resets the frame context, e.g. after the application comes back from background.
+    /// Resets the frame timing, e.g. after the application comes back from background.
+    ///
+    /// The next frame then measures its delta time from now, and fixed phases drop the time
+    /// they still owed, so the pause is not replayed as a burst of catch-up steps.
     pub fn reset_frame_context(&mut self) {
         self.context.reset();
+        // The frame and phase deltas are measured from these, not from the context.
+        self.delta_timers = DeltaTimers::default();
+        {%- if world.any_phase_fixed %}
+        self.fixed_accumulators = FixedAccumulators::default();
+        {%- endif %}
     }
 
     /// Returns the overall number of entities in this world.
@@ -816,18 +835,7 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
         let result = System{{ phase.name.type }}Events::on_begin_phase(
             &mut self.events,
             &self.context,
-            {%- for state in phase.states %}
-                {%- set access = state.begin_phase | default("none") %}
-                {%- if access == "none" %}
-                    {# skip #}
-                {%- elif access == "read" %}
-                    &self.states.{{ state.use.field }},
-                {%- elif access == "write" %}
-                    &mut self.states.{{ state.use.field }},
-                {%- else %}
-                    todo!("Invalid state use in ECS construction"),
-                {%- endif %}
-            {%- endfor %}
+            {{- state_args(phase.states, "begin_phase") }}
         )
         .inspect_err(|error| ::sillyecs::tracing::error!(%error, "Failed to handle phase begin events"))
         .ok();
@@ -838,18 +846,7 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
             &mut self.events,
             result,
             &self.context,
-            {%- for state in phase.states %}
-                {%- set access = state.end_phase | default("none") %}
-                {%- if access == "none" %}
-                    {# skip #}
-                {%- elif access == "read" %}
-                    &self.states.{{ state.use.field }},
-                {%- elif access == "write" %}
-                    &mut self.states.{{ state.use.field }},
-                {%- else %}
-                    todo!("Invalid state use in ECS construction"),
-                {%- endif %}
-            {%- endfor %}
+            {{- state_args(phase.states, "end_phase") }}
         )
         .inspect_err(|error| ::sillyecs::tracing::error!(%error, "Failed to handle phase end events"))
         .ok();
@@ -880,18 +877,7 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
                {%- if system.needs_context %}
                &self.context,
                {%- endif %}
-               {%- for state in system.states %}
-                   {%- set access = state.check | default("none") %}
-                   {%- if access == "none" %}
-                       {# skip #}
-                   {%- elif access == "read" %}
-                       &self.states.{{ state.use.field }},
-                   {%- elif access == "write" %}
-                       &mut self.states.{{ state.use.field }},
-                   {%- else %}
-                       todo!("Invalid state use in ECS construction"),
-                   {%- endif %}
-               {%- endfor %}
+               {{- state_args(system.states, "check") }}
            );
         {%- if system.fallible %}
         let is_ready = is_ready && self.systems.{{ system.name.field }}.on_begin_phase(
@@ -902,18 +888,7 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
                 {%- if system.needs_context %}
                 &self.context,
                 {%- endif %}
-                {%- for state in system.states %}
-                    {%- set access = state.begin_phase | default("none") %}
-                    {%- if access == "none" %}
-                        {# skip #}
-                    {%- elif access == "read" %}
-                        &self.states.{{ state.use.field }},
-                    {%- elif access == "write" %}
-                        &mut self.states.{{ state.use.field }},
-                    {%- else %}
-                        todo!("Invalid state use in ECS construction"),
-                    {%- endif %}
-                {%- endfor %}
+                {{- state_args(system.states, "begin_phase") }}
             )
             {%- if system.fallible %}
             .inspect_err(|error| ::sillyecs::tracing::error!(?error, "{{ system.name.type }}::on_begin_phase returned an error"))
@@ -935,18 +910,7 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
                     {%- if (system.lookup | count) > 0 %}
                     &self.archetypes,
                     {%- endif -%}
-                    {%- for state in system.states %}
-                        {%- set access = state.preflight | default("none") %}
-                        {%- if access == "none" %}
-                            {# skip #}
-                        {%- elif access == "read" %}
-                            &self.states.{{ state.use.field }},
-                        {%- elif access == "write" %}
-                            &mut self.states.{{ state.use.field }},
-                        {%- else %}
-                            todo!("Invalid state use in ECS construction"),
-                        {%- endif %}
-                    {%- endfor %}
+                    {{- state_args(system.states, "preflight") }}
                     {%- if system.needs_entities %}
                     &self.archetypes.collection.{{ archetype.field }}.entities,
                     {%- endif %}
@@ -1026,18 +990,7 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
                     {%- if system.needs_context %}
                     &self.context,
                     {%- endif %}
-                    {%- for state in system.states %}
-                        {%- set access = state.system | default("none") %}
-                        {%- if access == "none" %}
-                            {# skip #}
-                        {%- elif access == "read" %}
-                            &self.states.{{ state.use.field }},
-                        {%- elif access == "write" %}
-                            &mut self.states.{{ state.use.field }},
-                        {%- else %}
-                            todo!("Invalid state use in ECS construction"),
-                        {%- endif %}
-                    {%- endfor %}
+                    {{- state_args(system.states, "system") }}
                     {%- if system.needs_entities %}
                     entities,
                     {%- endif %}
@@ -1068,18 +1021,7 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
                     {%- if (system.lookup | count) > 0 %}
                     &self.archetypes,
                     {%- endif -%}
-                    {%- for state in system.states %}
-                        {%- set access = state.postflight | default("none") %}
-                        {%- if access == "none" %}
-                            {# skip #}
-                        {%- elif access == "read" %}
-                            &self.states.{{ state.use.field }},
-                        {%- elif access == "write" %}
-                            &mut self.states.{{ state.use.field }},
-                        {%- else %}
-                            todo!("Invalid state use in ECS construction"),
-                        {%- endif %}
-                    {%- endfor %}
+                    {{- state_args(system.states, "postflight") }}
                     {%- if system.needs_entities %}
                     &self.archetypes.collection.{{ archetype.field }}.entities,
                     {%- endif %}
@@ -1103,18 +1045,7 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
                 {%- if system.needs_context %}
                 &self.context,
                 {%- endif %}
-                {%- for state in system.states %}
-                    {%- set access = state.end_phase | default("none") %}
-                    {%- if access == "none" %}
-                        {# skip #}
-                    {%- elif access == "read" %}
-                        &self.states.{{ state.use.field }},
-                    {%- elif access == "write" %}
-                        &mut self.states.{{ state.use.field }},
-                    {%- else %}
-                        todo!("Invalid state use in ECS construction"),
-                    {%- endif %}
-                {%- endfor %}
+                {{- state_args(system.states, "end_phase") }}
             ){% if system.fallible %}
             .inspect_err(|error| ::sillyecs::tracing::error!(?error, "{{ system.name.type }}::on_end_phase returned an error"))
             .ok(){% endif %};
@@ -1154,18 +1085,7 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
         let result = System{{ phase.name.type }}Events::on_begin_phase(
             &mut self.events,
             &self.context,
-            {%- for state in phase.states %}
-                {%- set access = state.begin_phase | default("none") %}
-                {%- if access == "none" %}
-                    {# skip #}
-                {%- elif access == "read" %}
-                    &self.states.{{ state.use.field }},
-                {%- elif access == "write" %}
-                    &mut self.states.{{ state.use.field }},
-                {%- else %}
-                    todo!("Invalid state use in ECS construction"),
-                {%- endif %}
-            {%- endfor %}
+            {{- state_args(phase.states, "begin_phase") }}
         )
         .inspect_err(|error| ::sillyecs::tracing::error!(%error, "Failed to handle phase begin events"))
         .ok();
@@ -1186,18 +1106,7 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
                {%- if system.needs_context %}
                &self.context,
                {%- endif %}
-               {%- for state in system.states %}
-                   {%- set access = state.check | default("none") %}
-                   {%- if access == "none" %}
-                       {# skip #}
-                   {%- elif access == "read" %}
-                       &self.states.{{ state.use.field }},
-                   {%- elif access == "write" %}
-                       &mut self.states.{{ state.use.field }},
-                   {%- else %}
-                       todo!("Invalid state use in ECS construction"),
-                   {%- endif %}
-               {%- endfor %}
+               {{- state_args(system.states, "check") }}
            );
         {%- if system.fallible %}
         let is_{{ system.name.field }}_ready = is_{{ system.name.field }}_ready &&
@@ -1209,18 +1118,7 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
                 {%- if system.needs_context %}
                 &self.context,
                 {%- endif %}
-                {%- for state in system.states %}
-                    {%- set access = state.begin_phase | default("none") %}
-                    {%- if access == "none" %}
-                        {# skip #}
-                    {%- elif access == "read" %}
-                        &self.states.{{ state.use.field }},
-                    {%- elif access == "write" %}
-                        &mut self.states.{{ state.use.field }},
-                    {%- else %}
-                        todo!("Invalid state use in ECS construction"),
-                    {%- endif %}
-                {%- endfor %}
+                {{- state_args(system.states, "begin_phase") }}
             )
             {%- if system.fallible %}
             .inspect_err(|error| ::sillyecs::tracing::error!(%error, "{{ system.name.type }}::on_begin_phase returned an error"))
@@ -1231,13 +1129,17 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
         {%- endfor %}
 
         {
-            // TODO: Skip spawning thread here when there is only one system, or when all run in sequence
+            {%- set single = group | length == 1 %}
+            {%- if single %}
+            // Only one system in this group; run it on this thread.
+            {%- else %}
             ::sillyecs::rayon::scope(|s| {
+            {%- endif %}
                 // TODO: Instead of parallelizing systems (and then have them access archetypes), parallelize archetypes and apply all systems. This should improve data parallelism because it keeps caches hot.
                 {%- for system in group %}
                 // from ecs config: system {{ system.name.raw }}
                 if is_{{ system.name.field }}_ready {
-                    s.spawn(|_| {
+                    {% if not single %}s.spawn(|_| {% endif %}{{ "{" }}
                         // Preflight
                         {
                             {%- if system.preflight %}
@@ -1250,18 +1152,7 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
                                 {%- if (system.lookup | count) > 0 %}
                                 &self.archetypes,
                                 {%- endif -%}
-                                {%- for state in system.states %}
-                                    {%- set access = state.preflight | default("none") %}
-                                    {%- if access == "none" %}
-                                        {# skip #}
-                                    {%- elif access == "read" %}
-                                        &self.states.{{ state.use.field }},
-                                    {%- elif access == "write" %}
-                                        &mut self.states.{{ state.use.field }},
-                                    {%- else %}
-                                        todo!("Invalid state use in ECS construction"),
-                                    {%- endif %}
-                                {%- endfor %}
+                                {{- state_args(system.states, "preflight") }}
                                 {%- if system.needs_entities %}
                                 &self.archetypes.collection.{{ archetype.field }}.entities,
                                 {%- endif %}
@@ -1341,18 +1232,7 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
                                 {%- if system.needs_context %}
                                 &self.context,
                                 {%- endif %}
-                                {%- for state in system.states %}
-                                    {%- set access = state.system | default("none") %}
-                                    {%- if access == "none" %}
-                                        {# skip #}
-                                    {%- elif access == "read" %}
-                                        &self.states.{{ state.use.field }},
-                                    {%- elif access == "write" %}
-                                        &mut self.states.{{ state.use.field }},
-                                    {%- else %}
-                                        todo!("Invalid state use in ECS construction"),
-                                    {%- endif %}
-                                {%- endfor %}
+                                {{- state_args(system.states, "system") }}
                                 {%- if system.needs_entities %}
                                 entities,
                                 {%- endif %}
@@ -1383,18 +1263,7 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
                                 {%- if (system.lookup | count) > 0 %}
                                 &self.archetypes,
                                 {%- endif -%}
-                                {%- for state in system.states %}
-                                    {%- set access = state.postflight | default("none") %}
-                                    {%- if access == "none" %}
-                                        {# skip #}
-                                    {%- elif access == "read" %}
-                                        &self.states.{{ state.use.field }},
-                                    {%- elif access == "write" %}
-                                        &mut self.states.{{ state.use.field }},
-                                    {%- else %}
-                                        todo!("Invalid state use in ECS construction"),
-                                    {%- endif %}
-                                {%- endfor %}
+                                {{- state_args(system.states, "postflight") }}
                                 {%- if system.needs_entities %}
                                 &self.archetypes.collection.{{ archetype.field }}.entities,
                                 {%- endif %}
@@ -1413,10 +1282,12 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
                             // System has no preflight step
                             {%- endif %}
                         }
-                    });
+                    }{% if not single %});{% endif %}
                 }
                 {%- endfor %}
+            {%- if not single %}
             });
+            {%- endif %}
         }
         {%- for system in group %}
 
@@ -1427,18 +1298,7 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
                 {%- if system.needs_context %}
                 &self.context,
                 {%- endif %}
-                {%- for state in system.states %}
-                    {%- set access = state.end_phase | default("none") %}
-                    {%- if access == "none" %}
-                        {# skip #}
-                    {%- elif access == "read" %}
-                        &self.states.{{ state.use.field }},
-                    {%- elif access == "write" %}
-                        &mut self.states.{{ state.use.field }},
-                    {%- else %}
-                        todo!("Invalid state use in ECS construction"),
-                    {%- endif %}
-                {%- endfor %}
+                {{- state_args(system.states, "end_phase") }}
             ){% if system.fallible %}
             .inspect_err(|error| ::sillyecs::tracing::error!(%error, "{{ system.name.type }}::on_end_phase returned an error"))
             .ok(){% endif %};
@@ -1452,18 +1312,7 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
             &mut self.events,
             result,
             &self.context,
-            {%- for state in phase.states %}
-                {%- set access = state.end_phase | default("none") %}
-                {%- if access == "none" %}
-                    {# skip #}
-                {%- elif access == "read" %}
-                    &self.states.{{ state.use.field }},
-                {%- elif access == "write" %}
-                    &mut self.states.{{ state.use.field }},
-                {%- else %}
-                    todo!("Invalid state use in ECS construction"),
-                {%- endif %}
-            {%- endfor %}
+            {{- state_args(phase.states, "end_phase") }}
         )
         .inspect_err(|error| ::sillyecs::tracing::error!(%error, "Failed to handle phase end events"))
         .ok();
@@ -1657,7 +1506,8 @@ impl core::error::Error for DespawnError { }
 {{ lint_allows }}
 impl<E, Q> {{ world.name.type }}<E, Q> {
     /// Frontloads entities provided by their archetype IDs and indexes (e.g., from quadtree results,
-    /// followed by entity location lookups). Performs best when the indices are presorted in ascending order.
+    /// followed by entity location lookups). The indices must be sorted in ascending order and
+    /// unique; use the per-archetype `frontload_<archetype>` with entity IDs otherwise.
     ///
     /// Returns the count of frontloaded entities.
     #[allow(dead_code)]
@@ -1707,8 +1557,9 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
 
     /// Frontloads entities provided by their IDs (e.g., from quadtree results).
     ///
-    /// This function operates directly on indices and assumes that the index list is sorted
-    /// for coherent cache access. It works with unsorted lists but may have degraded performance.
+    /// This function operates directly on indices. They must be sorted in ascending order and
+    /// unique; use [`Self::frontload_{{ archetype.name.fields }}`] for unsorted IDs or IDs with
+    /// repeats.
     ///
     /// Returns the count of frontloaded entities.
     #[inline(always)]
@@ -2017,7 +1868,7 @@ where
 /// An iterator over [`EntityId`](::sillyecs::EntityId) values.
 #[allow(dead_code)]
 {{ lint_allows }}
-pub type EntityIdIter<'a> = ::sillyecs::FlattenCopySlices<'a, ::sillyecs::EntityId>;
+pub type EntityIdIter<'a> = ::core::iter::Copied<::sillyecs::FlattenSlices<'a, ::sillyecs::EntityId>>;
 {%- for component in ecs.components %}
 
 // from ecs config: component {{ component.name.raw }}
@@ -2105,7 +1956,7 @@ impl<'a, E, Q> Iter{{ component.raw }}Entities<'a> for {{ world.name.type }}<E, 
     /// Iterates all entity IDs of [`{{ component.raw }}`]({{ component.type }}) components, regardless of archetype.
     fn iter_{{ component.field }}_entities(&'a self) -> Self::Iterator {
         // TODO: Simplify to ::core::slice::Iter<> if only one archetype has this component.
-        EntityIdIter::new([
+        ::sillyecs::FlattenSlices::new([
             {%- for archetype in world.archetypes %}
             {%- for arch_comp in archetype.components %}
             {%- if arch_comp.type == component.type %}
@@ -2114,6 +1965,7 @@ impl<'a, E, Q> Iter{{ component.raw }}Entities<'a> for {{ world.name.type }}<E, 
             {%- endfor %}
             {%- endfor %}
         ])
+        .copied()
     }
 }
 
