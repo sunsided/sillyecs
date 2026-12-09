@@ -239,22 +239,28 @@ fn singleton_spawns_at_most_one_entity() {
     assert_ne!(respawned, player);
 }
 
-/// A queued spawn of an existing singleton cannot return the error, so it is dropped.
+/// A queued singleton spawn succeeds while the singleton is missing. Once it exists, a queued
+/// spawn cannot return the error, so it is dropped.
 #[test]
 fn queued_singleton_spawn_is_dropped_while_it_exists() {
+    /// Queues a `Player` spawn and runs a frame to apply it.
+    fn queue_player(world: &mut MainWorld<NoOpPhaseEvents, CommandQueue>) {
+        let data = PlayerEntityData {
+            position: PositionData::default(),
+            health: HealthData(1),
+        };
+        world
+            .command(WorldCommand::SpawnEntity(ArchetypeEntityData::Player(data)))
+            .expect("queue spawn");
+        world.apply_system_phases();
+    }
+
     let mut world = world();
-    let player = spawn_player(&mut world, 1.0).expect("first spawn");
+    queue_player(&mut world);
+    let player = world.player().expect("the queued spawn was applied").entity_id;
 
-    let data = PlayerEntityData {
-        position: PositionData::default(),
-        health: HealthData(1),
-    };
-    world
-        .command(WorldCommand::SpawnEntity(ArchetypeEntityData::Player(data)))
-        .expect("queue spawn");
-    world.apply_system_phases();
-
-    assert_eq!(world.len(), 1, "the queued spawn was dropped");
+    queue_player(&mut world);
+    assert_eq!(world.len(), 1, "the second queued spawn was dropped");
     assert_eq!(world.player().expect("player exists").entity_id, player);
 }
 
