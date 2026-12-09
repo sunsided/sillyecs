@@ -123,6 +123,9 @@ systems:
     reads:
       - archetype: Decoration
         components: [Position, Mesh]
+      # `Steer` iterates `Particle` only because `Particle` holds `Velocity`, its output. This
+      # entry is meant to read a column of an iterated archetype; keep `Velocity` in `Particle`
+      # (or give `Steer` an input `Particle` has) so it stays that case.
       - archetype: Particle
         components: [Position]
 

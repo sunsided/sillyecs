@@ -99,12 +99,18 @@ fn fixed_alpha_reports_the_step_remainder() {
 }
 
 /// `Steer` iterates `Particle` and `LivingParticle` and reads the `Decoration` and `Particle`
-/// columns through `reads`; both runners must hand it the other archetype's data.
+/// columns through `reads`; both runners must hand it the other archetype's data, including
+/// while `Particle`'s `Velocity` column is borrowed mutably for the same call.
 #[test]
 fn reads_hand_the_other_archetypes_columns_to_apply_many() {
     for parallel in [false, true] {
         let mut world = world();
         let particle = spawn_particle(&mut world);
+        let living = world.spawn_living_particle_with(
+            PositionComponent::from(PositionData::default()),
+            VelocityComponent::from(VelocityData::default()),
+            HealthComponent::from(HealthData(1)),
+        );
         world.spawn_decoration_with(
             PositionComponent::from(PositionData { x: 3.0, y: 0.0 }),
             SpriteComponent::from(SpriteData(0)),
@@ -123,7 +129,12 @@ fn reads_hand_the_other_archetypes_columns_to_apply_many() {
             world.apply_system_phases();
         }
 
+        // `Particle` is both iterated (`Velocity` written) and read (`Position`); `LivingParticle`
+        // is only iterated. Both must see the same reads.
         let entity = world.get_particle_entity(particle).expect("particle exists");
+        assert!((entity.velocity.x - 7.0).abs() < f32::EPSILON, "parallel: {parallel}");
+        assert!((entity.velocity.y - 1.5).abs() < f32::EPSILON, "parallel: {parallel}");
+        let entity = world.get_living_particle_entity(living).expect("living particle exists");
         assert!((entity.velocity.x - 7.0).abs() < f32::EPSILON, "parallel: {parallel}");
         assert!((entity.velocity.y - 1.5).abs() < f32::EPSILON, "parallel: {parallel}");
     }
