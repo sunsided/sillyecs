@@ -167,6 +167,28 @@ impl ApplyTintSystem for TintSystem {
     type Error = Infallible;
 }
 
+// Steers every particle towards the sum of the decorations' positions, so the runtime test can
+// see that the other archetype's columns arrive. `y` also counts the `Particle` rows and adds the
+// first mesh's first vertex, so every read column is used.
+impl ApplySteerSystem for SteerSystem {
+    type Error = Infallible;
+
+    fn apply_many(
+        &mut self,
+        velocities: &mut [VelocityComponent],
+        decoration_reads: SteerDecorationReads<'_>,
+        particle_reads: SteerParticleReads<'_>,
+    ) {
+        let x: f32 = decoration_reads.positions.iter().map(|p| p.x).sum();
+        let mesh = decoration_reads.meshes.first().map_or(0.0, |m| m.0[0][0]);
+        let y = particle_reads.positions.len() as f32 + mesh;
+        for velocity in velocities {
+            velocity.x = x;
+            velocity.y = y;
+        }
+    }
+}
+
 // --- User command + queue -----------------------------------------------------
 //
 // Issue #39 explicitly calls for a non-trivial `WorldCommandQueue` with a real
@@ -204,6 +226,14 @@ where
             UserCommand::Heal { .. } => {}
         }
     }
+}
+
+// The second world (issue #97) takes no user commands, so its handler ignores them.
+impl<E, Q> WorldUserCommandHandler for SimWorld<E, Q>
+where
+    Q: WorldUserCommand<UserCommand = UserCommand>,
+{
+    fn handle_user_command(&mut self, _command: Self::UserCommand) {}
 }
 
 // --- Smoke construction -------------------------------------------------------

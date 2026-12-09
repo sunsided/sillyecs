@@ -82,6 +82,10 @@ impl Component {
         for system in systems {
             if system.inputs.iter().any(|c| c.eq(&self.name))
                 || system.outputs.iter().any(|c| c.eq(&self.name))
+                || system
+                    .reads
+                    .iter()
+                    .any(|read| read.components.iter().any(|c| c.eq(&self.name)))
             {
                 ids_and_names.push((system.id, system.name.clone()));
             }
