@@ -337,27 +337,79 @@ let vel = world.get_velocity_component(entity_id);
 
 ### Command Queue and Application-Specific Commands
 
-The world takes a command queue for spawn, despawn and user commands. A queue implements the
-runtime traits `sillyecs::CommandSender` and `sillyecs::CommandReceiver` for the generated
-`WorldCommand<U>`; the generated `WorldCommandSender`/`WorldCommandReceiver` follow from blanket
-impls. Because the runtime traits don't mention any generated type, a generic queue can implement
-them once for any command type, e.g. in a support crate. Below is an example based on
-[`crossbeam-channel`](https://docs.rs/crossbeam/latest/crossbeam/channel):
+The world takes a command queue for spawn, despawn and user commands. The runtime crate ships one:
+`sillyecs::CommandQueue<C>`, an unbounded FIFO queue behind a `Mutex` that works for any
+`WorldCommand<U>`. It is `Send + Sync`, so the parallel phase runners accept it, and its `send` and
+`recv` never fail (`type Error = Infallible`):
 
 ```rust
-struct CommandQueue<C> {
+#[derive(Debug)]
+enum MyUserCommand {
+    Pause,
+}
+
+type MyWorld = MainWorld<NoOpPhaseEvents, sillyecs::CommandQueue<WorldCommand<MyUserCommand>>>;
+
+let mut world: MyWorld = MainWorld::new(&SystemFactory, states, sillyecs::CommandQueue::new());
+world.command(WorldCommand::User(MyUserCommand::Pause))?;
+```
+
+For each world, the `WorldUserCommandHandler` trait must be implemented:
+
+```rust
+impl<E, Q> WorldUserCommandHandler for MainWorld<E, Q>
+where
+    Q: WorldUserCommand<UserCommand = MyUserCommand>,
+{
+    fn handle_user_command(&mut self, command: Self::UserCommand) {
+        match command {
+            MyUserCommand::Pause => { /* ... */ }
+        }
+    }
+}
+```
+
+A world without user commands still needs its queue: systems with `commands: true` send spawn and
+despawn commands through it. Set `user_commands: false` on the world, and use
+`core::convert::Infallible` as the user command type. The generator then emits the
+`WorldUserCommandHandler` impl for you:
+
+```yaml
+worlds:
+  - name: Main
+    user_commands: false
+    archetypes: [Particle]
+```
+
+```rust
+type MyWorld = MainWorld<NoOpPhaseEvents, sillyecs::CommandQueue<WorldCommand<Infallible>>>;
+
+let world: MyWorld = MainWorld::new(&SystemFactory, states, sillyecs::CommandQueue::new());
+```
+
+With `user_commands: false`, a hand-written `WorldUserCommandHandler` for that world is a
+conflicting-impl error; remove the flag to handle user commands yourself.
+
+To use a different queue, implement the runtime traits `sillyecs::CommandSender` and
+`sillyecs::CommandReceiver` for it; the generated `WorldCommandSender`/`WorldCommandReceiver`
+follow from blanket impls. Because the runtime traits don't mention any generated type, a generic
+queue can implement them once for any command type, e.g. in a support crate. Below is an example
+based on [`crossbeam-channel`](https://docs.rs/crossbeam/latest/crossbeam/channel):
+
+```rust
+struct ChannelQueue<C> {
     sender: crossbeam_channel::Sender<C>,
     receiver: crossbeam_channel::Receiver<C>,
 }
 
-impl<C> CommandQueue<C> {
+impl<C> ChannelQueue<C> {
     pub fn new() -> Self {
         let (sender, receiver) = crossbeam_channel::unbounded();
         Self { sender, receiver }
     }
 }
 
-impl<C> sillyecs::CommandSender for CommandQueue<C> {
+impl<C> sillyecs::CommandSender for ChannelQueue<C> {
     type Command = C;
     type Error = crossbeam_channel::SendError<C>;
 
@@ -366,7 +418,7 @@ impl<C> sillyecs::CommandSender for CommandQueue<C> {
     }
 }
 
-impl<C> sillyecs::CommandReceiver for CommandQueue<C> {
+impl<C> sillyecs::CommandReceiver for ChannelQueue<C> {
     type Command = C;
     type Error = crossbeam_channel::TryRecvError;
 
@@ -376,22 +428,6 @@ impl<C> sillyecs::CommandReceiver for CommandQueue<C> {
             Err(crossbeam_channel::TryRecvError::Empty) => Ok(None),
             Err(error) => Err(error),
         }
-    }
-}
-
-type MyWorld = MainWorld<NoOpPhaseEvents, CommandQueue<WorldCommand<MyUserCommand>>>;
-```
-
-For each world, the `WorldUserCommandHandler` trait must be implemented:
-
-```rust
-
-impl<E, Q> WorldUserCommandHandler for MainWorld<E, Q>
-where
-    Q: WorldUserCommand
-{
-    fn handle_user_command(&mut self, command: Self::UserCommand) {
-        warn!(?command, "Unhandled user command");
     }
 }
 ```

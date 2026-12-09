@@ -18,6 +18,11 @@ pub struct World {
     pub name: WorldName,
     #[serde(default)]
     pub description: Option<String>,
+    /// Whether the world takes user commands. Defaults to `true`. If `false`, the generator emits
+    /// a `WorldUserCommandHandler` impl for queues whose user command is
+    /// [`Infallible`](core::convert::Infallible), so the user writes none (and can't write one).
+    #[serde(default = "default_user_commands")]
+    pub user_commands: bool,
     #[serde(skip_serializing, rename(deserialize = "archetypes"))]
     pub archetypes_refs: Vec<ArchetypeRef>,
     #[serde(skip_deserializing)]
@@ -39,6 +44,11 @@ pub struct World {
     /// and archetype name so that codegen output is deterministic between runs.
     #[serde(default, skip_deserializing)]
     pub components: BTreeMap<ComponentRef, BTreeSet<ArchetypeRef>>,
+}
+
+/// The default of [`World::user_commands`]: worlds take user commands unless they opt out.
+const fn default_user_commands() -> bool {
+    true
 }
 
 impl World {

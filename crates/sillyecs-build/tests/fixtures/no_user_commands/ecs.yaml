@@ -1,0 +1,34 @@
+# A world without user commands (issue #81): `user_commands: false` generates the
+# `WorldUserCommandHandler`, so user.rs writes none, and the runtime crate's queue
+# still delivers spawn and despawn commands. The world has no states, so its
+# constructor takes only the factory and the queue.
+
+allow_unsafe: false
+
+components:
+  - name: Position
+
+archetypes:
+  - name: Particle
+    components: [Position]
+
+worlds:
+  - name: Main
+    user_commands: false
+    archetypes: [Particle]
+
+phases:
+  - name: Update
+
+systems:
+  - name: Drift
+    phase: Update
+    stateless: true
+    commands: true
+    outputs: [Position]
+
+# --- paths
+paths:
+  components: crate::user
+  states: crate::user
+  systems: crate::user
