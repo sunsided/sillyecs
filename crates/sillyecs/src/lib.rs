@@ -1,6 +1,7 @@
 //! # Utility functions for `sillyecs`.
 
 mod command;
+mod command_queue;
 mod entity_id;
 mod flatten_copy_slices;
 mod flatten_slices;
@@ -10,6 +11,7 @@ mod world;
 mod world_id;
 
 pub use command::{CommandReceiver, CommandSender};
+pub use command_queue::CommandQueue;
 pub use entity_id::EntityId;
 pub use flatten_copy_slices::FlattenCopySlices;
 pub use flatten_slices::FlattenSlices;

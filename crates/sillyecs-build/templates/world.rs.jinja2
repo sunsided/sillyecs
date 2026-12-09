@@ -1815,6 +1815,19 @@ where
 {
     type UserCommand = U;
 }
+{%- if not world.user_commands %}
+
+/// The world has no user commands (`user_commands: false`), so there is nothing to handle.
+{{ lint_allows }}
+impl<E, Q> WorldUserCommandHandler for {{ world.name.type }}<E, Q>
+where
+    Q: WorldUserCommand<UserCommand = core::convert::Infallible>
+{
+    fn handle_user_command(&mut self, command: core::convert::Infallible) {
+        match command {}
+    }
+}
+{%- endif %}
 {%- endfor %}
 
 /// An iterator over [`EntityId`](::sillyecs::EntityId) values.
