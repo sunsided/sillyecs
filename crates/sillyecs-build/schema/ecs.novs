@@ -1,0 +1,101 @@
+# The sillyecs ECS configuration, for `EcsCode::generate_nova`.
+# Fields have no defaults here: absent fields take the defaults of the Rust model.
+# Unlike YAML, names must be unique and not empty (`@key`, `@len`).
+@schema sillyecs@1.0.0
+@root Ecs
+
+# A type name, e.g. `Position` or `FixedUpdate`.
+type Name = string @len(1..)
+
+# How a system or phase accesses a state.
+enum Access:
+  none
+  read
+  write
+
+# A user state.
+record State:
+  name: Name @key
+  description?: string?
+
+# A component.
+record Component:
+  name: Name @key
+  description?: string?
+
+# An archetype: a set of components.
+record Archetype:
+  name: Name @key
+  description?: string?
+  components: list<Name>
+  # The archetypes this archetype can be promoted to.
+  promotions?: list<Name>
+
+# A named component view shared across archetypes.
+record View:
+  name: Name @key
+  description?: string?
+  components: list<Name>
+
+# A world: a set of archetypes.
+record World:
+  name: Name @key
+  description?: string?
+  archetypes: list<Name>
+
+# The use of a state by a system or phase, per hook.
+record StateUse:
+  use: Name
+  default?: Access
+  check?: Access?
+  begin_phase?: Access?
+  preflight?: Access?
+  system?: Access?
+  postflight?: Access?
+  end_phase?: Access?
+
+# A system phase.
+record Phase:
+  name: Name @key
+  description?: string?
+  # `true`, or a timing such as `60 Hz` or `0.01666 s`.
+  fixed?: bool | string
+  manual?: bool
+  on_request?: bool
+  states?: list<StateUse>
+
+# A system.
+record System:
+  name: Name @key
+  description?: string?
+  phase: Name
+  run_after?: list<Name>
+  entities?: bool
+  commands?: bool
+  context?: bool
+  states?: list<StateUse>
+  lookup?: list<Name>
+  preflight?: bool
+  postflight?: bool
+  stateless?: bool
+  inputs?: list<Name>
+  outputs?: list<Name>
+
+# Where the generated code finds the user-defined types.
+record Paths:
+  components?: string
+  states?: string
+  systems?: string
+  entity_location_map?: string
+
+# The ECS configuration.
+record Ecs:
+  components: list<Component>
+  archetypes: list<Archetype>
+  phases: list<Phase>
+  systems: list<System>
+  worlds: list<World>
+  states?: list<State>
+  views?: list<View>
+  allow_unsafe?: bool
+  paths?: Paths

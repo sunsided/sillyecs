@@ -19,6 +19,8 @@
 #     iterate (`Decoration`), and an input-free column of one it does iterate (`Particle`). It
 #     shares the parallel `Update` group with `Tint`, which writes another `Decoration` column.
 #     `Step` reads `Position` from `Decoration` while writing it in the archetypes it iterates.
+#   - infallible systems (`fallible: false`) without an `Error` type, one stateless (`Spin`)
+#     and one stateful (`Draw`), in both the sequential and the parallel runners (issue #80)
 
 allow_unsafe: false
 
@@ -82,17 +84,23 @@ systems:
   - name: Spin
     phase: FixedUpdate
     stateless: true
+    fallible: false
     outputs: [Sprite]
 
   - name: Heal
     phase: Update
     commands: true
     states:
+      # `Input` gates `Heal` and counts its phase hooks (issue #93).
       - use: Input
+        check: read
+        begin_phase: write
+        end_phase: write
     outputs: [Health]
 
   - name: Draw
     phase: Render
+    fallible: false
     entities: true
     inputs: [Position, Sprite]
     states:

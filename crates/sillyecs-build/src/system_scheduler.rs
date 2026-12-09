@@ -386,6 +386,7 @@ mod tests {
             dependencies: Default::default(),
             postflight: false,
             stateless: false,
+            fallible: true,
             data_type: String::new(),
         };
         system.finish_dependencies();
