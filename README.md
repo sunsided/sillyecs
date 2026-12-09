@@ -61,6 +61,9 @@ into your project.
 - **Flexible phase types.** Phases can be `manual` (caller drives them), `on_request` (atomic
   request flag, swap-on-read), or fixed-step with an accumulator loop (`60 Hz` / `0.016 s`
   syntax).
+  Each fixed phase gets a `<phase>_alpha()` world method (e.g. `fixed_update_alpha()`) that
+  returns the leftover accumulator time as a `0.0..1.0` fraction of the step, for render
+  interpolation.
 - **Deferred world commands.** Spawn, despawn, and user-defined commands flow through any queue
   implementing the runtime `CommandSender`/`CommandReceiver` traits. Commands are drained before and after
   each phase, not between systems.

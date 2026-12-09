@@ -474,6 +474,23 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
         self.phase_flags.set_{{ phase.name.field }}_requested();
     }
     {%- endif %}
+    {%- if phase.fixed %}
+
+    /// Returns how far the [`{{ phase.name.raw }}`](SystemPhase::{{ phase.name.raw }}) fixed-time phase
+    /// is into its next step, as a fraction of [`SystemPhase::{{ phase.name.field | upper }}_SECS`].
+    ///
+    /// This is the time left in the phase's accumulator after its catch-up loop, divided by the
+    /// step length. Use it for render interpolation: blend between the previous and the current
+    /// fixed-step state by this factor to draw frames that fall between two fixed steps.
+    ///
+    /// The value lies in `0.0..1.0`, starts at `0.0`, and reflects the state after the last
+    /// `apply_system_phases` or `par_apply_system_phases` call.
+    #[inline]
+    #[must_use]
+    pub fn {{ phase.name.field }}_alpha(&self) -> f32 {
+        self.fixed_accumulators.{{ phase.name.field }} / SystemPhase::{{ phase.name.field | upper }}_SECS
+    }
+    {%- endif %}
     {%- endfor %}
     {%- for archetype in world.archetypes %}
 

@@ -746,3 +746,17 @@ systems:
         EcsCode::generate(BufReader::new(with_paths.as_bytes())).expect("Failed to build ECS");
     assert!(!qualified.module.contains("use super::*;"));
 }
+
+/// Issue #79: each fixed-time phase gets an interpolation accessor, other phases do not.
+#[test]
+fn fixed_phase_emits_alpha_accessor() {
+    let file = include_str!("ecs.yaml");
+    let reader = BufReader::new(file.as_bytes());
+    let code = EcsCode::generate(reader).expect("Failed to build ECS");
+
+    assert!(
+        code.world
+            .contains("pub fn fixed_update_alpha(&self) -> f32")
+    );
+    assert!(!code.world.contains("pub fn update_alpha("));
+}
