@@ -12,16 +12,10 @@ pub struct Archetype {
     #[serde(default)]
     pub description: Option<String>,
     pub components: Vec<ComponentRef>,
-    #[serde(default, skip_serializing)]
-    pub promotions: Vec<ArchetypeRef>,
     /// Whether the archetype holds at most one entity. Its spawn functions then return
     /// `Result`, and `reads` of it get the one row as an `Option` instead of slices.
     #[serde(default)]
     pub singleton: bool,
-
-    /// The promotion information. Available after a call to [`Archetype::finish`](Archetype::finish).
-    #[serde(skip_deserializing, default)]
-    pub promotion_infos: Vec<PromotionInfo>,
 
     /// The component IDs in ascending order. Available after a call to [`Archetype::finish`](Archetype::finish).
     #[serde(skip_deserializing, default)]
@@ -32,17 +26,8 @@ pub struct Archetype {
     pub component_count: usize,
 }
 
-#[derive(Debug, Clone, Serialize)]
-pub struct PromotionInfo {
-    pub target: ArchetypeName,
-    pub components_to_pass: Vec<ComponentRef>,
-    pub components_to_add: Vec<ComponentRef>,
-}
-
-pub type ArchetypeRef = ArchetypeName;
-
 impl Archetype {
-    pub(crate) fn finish(&mut self, components: &[Component], archetypes: &[Archetype]) {
+    pub(crate) fn finish(&mut self, components: &[Component]) {
         let mut ids = Vec::new();
         for component in &self.components {
             let id = components
@@ -55,35 +40,10 @@ impl Archetype {
         ids.sort_unstable();
         self.component_count = ids.len();
         self.component_ids = ids;
-
-        // Process promotions.
-        assert!(self.promotion_infos.is_empty());
-        for promotion in &self.promotions {
-            let target = archetypes
-                .iter()
-                .find(|a| a.name.eq(promotion))
-                .expect("Promotion target not found");
-            let mut components_to_pass = Vec::new();
-            for component in &self.components {
-                if target.components.contains(component) {
-                    components_to_pass.push(component.clone());
-                }
-            }
-
-            let mut components_to_add = Vec::new();
-            for component in &target.components {
-                if !self.components.contains(component) {
-                    components_to_add.push(component.clone());
-                }
-            }
-            self.promotion_infos.push(PromotionInfo {
-                target: target.name.clone(),
-                components_to_pass,
-                components_to_add,
-            });
-        }
     }
 }
+
+pub type ArchetypeRef = ArchetypeName;
 
 #[derive(Debug, Default, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
 #[serde(transparent)]

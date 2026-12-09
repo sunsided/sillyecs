@@ -51,11 +51,6 @@ _Avoid_: create, insert, add
 Removing an entity from its world.
 _Avoid_: destroy, delete, kill
 
-**Promotion**:
-Turning the entities of one archetype into entities of another archetype that shares some of its
-components. Deprecated in favour of despawning and spawning.
-_Avoid_: migration, conversion
-
 **Frontloading**:
 Reordering an archetype's entities so that a chosen subset comes first.
 _Avoid_: partitioning, sorting
