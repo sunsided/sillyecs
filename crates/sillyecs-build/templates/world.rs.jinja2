@@ -453,8 +453,8 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
     ///   Multiple calls before the scheduler consumes the flag collapse into
     ///   a single observation.
     /// - **Same-call vs next-call**: the flag is read by
-    ///   [`apply_system_phases`](Self::apply_system_phases) (or
-    ///   [`par_apply_system_phases`](Self::par_apply_system_phases)) when
+    ///   [`apply_system_phases`](Self::apply_system_phases){% if world.parallel %} (or
+    ///   [`par_apply_system_phases`](Self::par_apply_system_phases)){% endif %} when
     ///   that call reaches this phase. If `request_*_phase` is invoked
     ///   *before* the scheduler reaches the phase within the current call
     ///   (for example from `handle_commands` or an earlier phase), the
@@ -469,8 +469,8 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
     ///   [`AcqRel`](core::sync::atomic::Ordering::AcqRel), so writes
     ///   performed before this call happen-before the phase body run by
     ///   the consumer that clears the flag.
-    /// - **Single consumer**: only the world's `apply_system_phases` /
-    ///   `par_apply_system_phases` should read the flag. Concurrent readers
+    /// - **Single consumer**: only the world's `apply_system_phases`{% if world.parallel %} /
+    ///   `par_apply_system_phases`{% endif %} should read the flag. Concurrent readers
     ///   would race because the swap-on-read clears the flag.
     #[inline]
     pub fn request_{{ phase.name.field }}_phase(&self) {
@@ -487,7 +487,7 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
     /// fixed-step state by this factor to draw frames that fall between two fixed steps.
     ///
     /// The value lies in `0.0..1.0`, starts at `0.0`, and reflects the state after the last
-    /// `apply_system_phases` or `par_apply_system_phases` call.
+    /// `apply_system_phases`{% if world.parallel %} or `par_apply_system_phases`{% endif %} call.
     #[inline]
     #[must_use]
     pub fn {{ phase.name.field }}_alpha(&self) -> f32 {
@@ -644,7 +644,7 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
         {%- if phase.manual %}
 
         // NOTE: The {{ phase.name.raw }} phase is marked manual and will be skipped here.
-        //       self.par_apply_system_phase_{{ phase.name.field }}();
+        //       self.{% if world.parallel %}par_{% endif %}apply_system_phase_{{ phase.name.field }}();
         {%- else %}
         {%- if not phase.fixed %}
         {%- if phase.on_request %}
@@ -687,6 +687,8 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
         self.on_end_frame();
         self.handle_commands();
     }
+
+    {%- if world.parallel %}
 
     /// Apply all system phases with thread parallelism.
     ///
@@ -763,13 +765,14 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
         self.on_end_frame();
         self.handle_commands();
     }
+    {%- endif %}
     {%- for phase in world.phases %}
 
     /// Execute system phase `{{ phase.name.raw }}`
     ///
     /// This method executes all systems scheduled for the `{{ phase.name.raw }}` phase in sequential order.
     /// Systems are organized into groups that must be executed in sequence, while systems within each
-    /// group can potentially be parallelized (see `par_apply_system_phase_{{ phase.name.field }}`).
+    /// group can potentially be parallelized{% if world.parallel %} (see `par_apply_system_phase_{{ phase.name.field }}`){% endif %}.
     ///
     /// # Execution Flow
     /// 1. Triggers the phase start event if event handling is enabled
@@ -1101,6 +1104,7 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
         // Process all commands.
         self.handle_commands();
     }
+    {%- if world.parallel %}
 
     /// Applies the specified system phase with parallel execution of systems.
     ///
@@ -1442,6 +1446,7 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
         self.handle_commands();
         self.on_end_{{ phase.name.field }}_phase();
     }
+    {%- endif %}
     {%- endfor %}
 
     /// Sends a command.

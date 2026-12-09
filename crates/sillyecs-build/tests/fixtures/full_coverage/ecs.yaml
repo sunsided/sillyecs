@@ -67,6 +67,7 @@ worlds:
     description: The world the runtime tests drive.
     archetypes: [Particle, LivingParticle, Decoration, Player]
   - name: Sim
+    parallel: false
     archetypes: [Particle]
 
 phases:
