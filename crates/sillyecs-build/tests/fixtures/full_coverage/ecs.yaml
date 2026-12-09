@@ -20,7 +20,9 @@
 #     shares the parallel `Update` group with `Tint`, which writes another `Decoration` column.
 #     `Step` reads `Position` from `Decoration` while writing it in the archetypes it iterates.
 #   - a second world (`Sim`, one archetype): world-independent items must be emitted
-#     once, not once per world (issue #97)
+#     once, not once per world (issue #97). `Sim` holds `Particle` only, so its systems use no
+#     state while the `Render` phase does, `Step` iterates one of its two archetypes, and the
+#     `Decoration` reads of `Step` and `Steer` target an archetype the world lacks (issue #104)
 #   - infallible systems (`fallible: false`) without an `Error` type, one stateless (`Spin`)
 #     and one stateful (`Draw`), in both the sequential and the parallel runners (issue #80)
 #   - every configuration key but `user_commands` (see `no_user_commands`): `ecs.nova` is this
@@ -59,7 +61,7 @@ worlds:
     description: The world the runtime tests drive.
     archetypes: [Particle, LivingParticle, Decoration]
   - name: Sim
-    archetypes: [Decoration]
+    archetypes: [Particle]
 
 phases:
   - name: Boot

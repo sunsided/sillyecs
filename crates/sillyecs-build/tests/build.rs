@@ -920,3 +920,59 @@ fn fixed_phase_emits_alpha_accessor() {
     );
     assert!(!code.world.contains("pub fn update_alpha("));
 }
+
+/// A world runs only the phases its systems run in, plus the phases no world runs a system in
+/// (issue #104). With one world, every phase stays, even one whose only system has no archetype
+/// in the world.
+#[test]
+fn worlds_run_only_their_phases() {
+    const WORLDS: &str = r"
+worlds:
+  - name: Main
+    archetypes: [Particle, Decoration]
+  - name: Sim
+    archetypes: [Particle]
+";
+    const REST: &str = r"
+components:
+  - name: Position
+  - name: Sprite
+archetypes:
+  - name: Particle
+    components: [Position]
+  - name: Decoration
+    components: [Position, Sprite]
+phases:
+  - name: Update
+  - name: Render
+  - name: Idle
+systems:
+  - name: Move
+    phase: Update
+    outputs: [Position]
+  - name: Draw
+    phase: Render
+    inputs: [Sprite]
+";
+    let generate = |worlds: &str| {
+        EcsCode::generate(BufReader::new(format!("{worlds}{REST}").as_bytes()))
+            .expect("Failed to build ECS")
+            .world
+    };
+
+    let world = generate(WORLDS);
+    let sim = &world[world
+        .find("pub struct SimWorld<")
+        .expect("SimWorld missing")..];
+    assert!(sim.contains("fn apply_system_phase_update("));
+    assert!(sim.contains("fn apply_system_phase_idle("));
+    assert!(!sim.contains("fn apply_system_phase_render("));
+    assert!(
+        sim.contains(
+            "struct SimWorldArchetypeCollection {\n    pub particle: ParticleArchetype,\n}"
+        )
+    );
+
+    let single = generate("worlds:\n  - name: Main\n    archetypes: [Particle]\n");
+    assert!(single.contains("fn apply_system_phase_render("));
+}

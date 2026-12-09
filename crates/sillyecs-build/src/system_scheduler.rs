@@ -380,6 +380,8 @@ mod tests {
             affected_archetype_count: 0,
             affected_archetype_ids: Default::default(),
             affected_archetypes: Default::default(),
+            world_archetype_slots: Vec::new(),
+            world_archetypes: Vec::new(),
             component_iter_code: String::new(),
             component_untuple_code: String::new(),
             description: None,
@@ -768,6 +770,7 @@ mod tests {
         system.reads.push(SystemRead {
             archetype: ArchetypeName(Name::new(archetype.to_string(), "Archetype")),
             components: components.into_iter().map(compname).collect(),
+            in_world: false,
         });
         system.finish_dependencies();
         system

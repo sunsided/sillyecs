@@ -198,13 +198,13 @@ pub struct {{ world.name.type }}<E, Q> {
     archetypes: {{ world.name.type }}Archetypes,
     /// The systems.
     pub systems: {{ world.name.type }}Systems,
-    {%- if ecs.any_phase_on_request %}
+    {%- if world.any_phase_on_request %}
     /// Flags for conditional phase execution.
     phase_flags: ConditionalPhaseFlags,
     {%- endif %}
     /// The frame context.
     context: ::sillyecs::FrameContext,
-    {%- if ecs.any_phase_fixed %}
+    {%- if world.any_phase_fixed %}
     /// The fixed-time accumulators.
     fixed_accumulators: FixedAccumulators,
     {%- endif %}
@@ -278,13 +278,10 @@ struct {{ world.name.type }}Archetypes {
 }
 
 /// The archetypes used in the world.
-{#- Every world holds every archetype (systems reach all their archetypes), so a world that
-    spawns only some of them never reads the rest. #}
 #[derive(Debug, Clone, Default)]
-#[allow(dead_code)]
 {{ lint_allows }}
 struct {{ world.name.type }}ArchetypeCollection {
-    {%- for archetype in ecs.archetypes %}
+    {%- for archetype in world.archetypes %}
     pub {{ archetype.name.field | snake_case }}: {{ archetype.name.type }},
     {%- endfor %}
 }
@@ -408,14 +405,14 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
                 {{ system.name.field }}: CreateSystem::<{{ system.name.type }}>::create(create_systems),
                 {%- endfor %}
             },
-            {%- if ecs.any_phase_on_request %}
+            {%- if world.any_phase_on_request %}
             phase_flags: ConditionalPhaseFlags::default(),
             {%- endif %}
             context,
             {%- if (world.states | length) > 0 %}
             states,
             {%- endif %}
-            {%- if ecs.any_phase_fixed %}
+            {%- if world.any_phase_fixed %}
             fixed_accumulators: Default::default(),
             {%- endif %}
             delta_timers: DeltaTimers::default(),
@@ -443,7 +440,7 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
     pub fn despawn_by_id(&mut self, id: ::sillyecs::EntityId) -> Result<(), DespawnError> {
         self.handle_despawn_command(id)
     }
-    {%- for phase in ecs.phases %}
+    {%- for phase in world.phases %}
     {%- if phase.on_request %}
 
     /// Requests execution of the [`{{ phase.name.raw }}`](SystemPhase::{{ phase.name.raw }}) phase.
@@ -567,7 +564,7 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
     fn on_end_frame(&mut self) {
         self.delta_timers.last_frame_start = self.delta_timers.this_frame_start;
     }
-    {%- for phase in ecs.phases %}
+    {%- for phase in world.phases %}
 
     /// Runs a per-frame update of the frame context at the start of a frame.
     fn on_begin_{{ phase.name.field }}_phase(&mut self) {
@@ -594,7 +591,7 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
     /// This method executes all system phases in sequence.
     /// The phases are processed in the following order:
     ///
-    /// {% for phase in ecs.phases %}- {% if phase.manual %}~~`{{ phase.name.raw }}`~~ (skipped here, must be executed manually){% else %}`{{ phase.name.raw }}`{% endif %}
+    /// {% for phase in world.phases %}- {% if phase.manual %}~~`{{ phase.name.raw }}`~~ (skipped here, must be executed manually){% else %}`{{ phase.name.raw }}`{% endif %}
     /// {% endfor %}
     /// # Type Parameters
     /// - `E`: The type implementing [`SystemPhaseEvents`] for phase lifecycle events
@@ -604,14 +601,14 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
         Q: WorldCommandSender + WorldCommandReceiver,
         Self: WorldUserCommandHandler<UserCommand = <Q as WorldUserCommand>::UserCommand>,
     {
-        {%- if ecs.phases | selectattr("fixed") | rejectattr("manual") | list | length > 0 %}
+        {%- if world.phases | selectattr("fixed") | rejectattr("manual") | list | length > 0 %}
         let frame_delta_secs = self.on_begin_frame();
         {%- else %}
         self.on_begin_frame();
         {%- endif %}
         self.handle_commands();
 
-        {%- for phase in ecs.phases %}
+        {%- for phase in world.phases %}
         {%- if phase.manual %}
 
         // NOTE: The {{ phase.name.raw }} phase is marked manual and will be skipped here.
@@ -664,7 +661,7 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
     /// This method executes all system phases in sequence, but with parallel execution
     /// of systems within each phase. The phases are processed in the following order:
     ///
-    /// {% for phase in ecs.phases %}- {% if phase.manual %}~~`{{ phase.name.raw }}`~~ (skipped here, must be executed manually){% else %}`{{ phase.name.raw }}`{% endif %}
+    /// {% for phase in world.phases %}- {% if phase.manual %}~~`{{ phase.name.raw }}`~~ (skipped here, must be executed manually){% else %}`{{ phase.name.raw }}`{% endif %}
     /// {% endfor %}
     /// # Type Parameters
     /// - `E`: The type implementing [`SystemPhaseEvents`] for phase lifecycle events
@@ -680,14 +677,14 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
         Q: WorldCommandSender + WorldCommandReceiver + Sync,
         Self: WorldUserCommandHandler<UserCommand = <Q as WorldUserCommand>::UserCommand>,
     {
-        {%- if ecs.phases | selectattr("fixed") | rejectattr("manual") | list | length > 0 %}
+        {%- if world.phases | selectattr("fixed") | rejectattr("manual") | list | length > 0 %}
         let frame_delta_secs = self.on_begin_frame();
         {%- else %}
         self.on_begin_frame();
         {%- endif %}
         self.handle_commands();
 
-        {%- for phase in ecs.phases %}
+        {%- for phase in world.phases %}
         {%- if phase.manual %}
 
         // NOTE: The {{ phase.name.raw }} phase is marked manual and will be skipped here.
@@ -734,7 +731,7 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
         self.on_end_frame();
         self.handle_commands();
     }
-    {%- for phase in ecs.phases %}
+    {%- for phase in world.phases %}
 
     /// Execute system phase `{{ phase.name.raw }}`
     ///
@@ -872,7 +869,7 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
             // Preflight
             {
                 {%- if system.preflight %}
-                {%- for archetype in system.affected_archetypes %}
+                {%- for archetype in system.world_archetypes %}
                 // Preflight of {{ system.name.type }} for {{ archetype.type }}
                 self.systems.{{ system.name.field }}.preflight(
                     {%- if system.needs_context %}
@@ -916,22 +913,34 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
             {
                 {%- if system.needs_entities %}
                 let entities: [&[::sillyecs::EntityId]; {{ system.affected_archetypes | length }}] = [
-                    {%- for archetype in system.affected_archetypes %}
+                    {%- for archetype in system.world_archetype_slots %}
+                    {%- if archetype %}
                     &self.archetypes.collection.{{ archetype.field }}.entities,
+                    {%- else %}
+                    &[],
+                    {%- endif %}
                     {%- endfor %}
                 ];
                 {%- endif %}
                 {%- for input in system.inputs %}
                 let {{ input.field }}_inputs: [&[{{ input.type }}]; {{ system.affected_archetypes | length }}] = [
-                    {%- for archetype in system.affected_archetypes %}
+                    {%- for archetype in system.world_archetype_slots %}
+                    {%- if archetype %}
                     &self.archetypes.collection.{{ archetype.field }}.{{ input.fields }},
+                    {%- else %}
+                    &[],
+                    {%- endif %}
                     {%- endfor %}
                 ];
                 {%- endfor %}
                 {%- for output in system.outputs %}
                 let {{ output.field }}_outputs: [&mut [{{ output.type }}]; {{ system.affected_archetypes | length }}] = [
-                    {%- for archetype in system.affected_archetypes %}
+                    {%- for archetype in system.world_archetype_slots %}
+                    {%- if archetype %}
                     &mut self.archetypes.collection.{{ archetype.field }}.{{ output.fields }},
+                    {%- else %}
+                    &mut [],
+                    {%- endif %}
                     {%- endfor %}
                 ];
                 {%- endfor %}
@@ -939,7 +948,7 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
                 {%- for read in system.reads %}
                 let {{ read.archetype.field }}_reads = {{ system.name.raw }}{{ read.archetype.raw }}Reads {
                     {%- for component in read.components %}
-                    {{ component.fields }}: &self.archetypes.collection.{{ read.archetype.field }}.{{ component.fields }},
+                    {{ component.fields }}: {% if read.in_world %}&self.archetypes.collection.{{ read.archetype.field }}.{{ component.fields }}{% else %}&[]{% endif %},
                     {%- endfor %}
                 };
                 {%- endfor %}
@@ -982,7 +991,7 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
             // Postflight
             {
                 {%- if system.postflight %}
-                {%- for archetype in system.affected_archetypes %}
+                {%- for archetype in system.world_archetypes %}
                 // Postflight of {{ system.name.type }} for {{ archetype.type }}
                 self.systems.{{ system.name.field }}.postflight(
                     {%- if system.needs_context %}
@@ -1160,7 +1169,7 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
                         // Preflight
                         {
                             {%- if system.preflight %}
-                            {%- for archetype in system.affected_archetypes %}
+                            {%- for archetype in system.world_archetypes %}
                             // Preflight of {{ system.name.type }} for {{ archetype.type }}
                             self.systems.{{ system.name.field }}.preflight(
                                 {%- if system.needs_context %}
@@ -1204,22 +1213,34 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
                         {
                             {%- if system.needs_entities %}
                             let entities: [&[::sillyecs::EntityId]; {{ system.affected_archetypes | length }}] = [
-                                {%- for archetype in system.affected_archetypes %}
+                                {%- for archetype in system.world_archetype_slots %}
+                                {%- if archetype %}
                                 &self.archetypes.collection.{{ archetype.field }}.entities,
+                                {%- else %}
+                                &[],
+                                {%- endif %}
                                 {%- endfor %}
                             ];
                             {%- endif %}
                             {%- for input in system.inputs %}
                             let {{ input.field }}_inputs: [&[{{ input.type }}]; {{ system.affected_archetypes | length }}] = [
-                                {%- for archetype in system.affected_archetypes %}
+                                {%- for archetype in system.world_archetype_slots %}
+                                {%- if archetype %}
                                 &self.archetypes.collection.{{ archetype.field }}.{{ input.fields }},
+                                {%- else %}
+                                &[],
+                                {%- endif %}
                                 {%- endfor %}
                             ];
                             {%- endfor %}
                             {%- for output in system.outputs %}
                             let {{ output.field }}_outputs: [&mut [{{ output.type }}]; {{ system.affected_archetypes | length }}] = [
-                                {%- for archetype in system.affected_archetypes %}
+                                {%- for archetype in system.world_archetype_slots %}
+                                {%- if archetype %}
                                 &mut self.archetypes.collection.{{ archetype.field }}.{{ output.fields }},
+                                {%- else %}
+                                &mut [],
+                                {%- endif %}
                                 {%- endfor %}
                             ];
                             {%- endfor %}
@@ -1227,7 +1248,7 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
                             {%- for read in system.reads %}
                             let {{ read.archetype.field }}_reads = {{ system.name.raw }}{{ read.archetype.raw }}Reads {
                                 {%- for component in read.components %}
-                                {{ component.fields }}: &self.archetypes.collection.{{ read.archetype.field }}.{{ component.fields }},
+                                {{ component.fields }}: {% if read.in_world %}&self.archetypes.collection.{{ read.archetype.field }}.{{ component.fields }}{% else %}&[]{% endif %},
                                 {%- endfor %}
                             };
                             {%- endfor %}
@@ -1270,7 +1291,7 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
                         // Postflight
                         {
                             {%- if system.postflight %}
-                            {%- for archetype in system.affected_archetypes %}
+                            {%- for archetype in system.world_archetypes %}
                             // Postflight of {{ system.name.type }} for {{ archetype.type }}
                             self.systems.{{ system.name.field }}.postflight(
                                 {%- if system.needs_context %}

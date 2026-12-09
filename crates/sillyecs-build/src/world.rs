@@ -3,7 +3,7 @@ use crate::archetype::{Archetype, ArchetypeRef};
 use crate::component::ComponentRef;
 use crate::ecs::EcsError;
 use crate::state::State;
-use crate::system::{System, SystemPhase, SystemPhaseRef};
+use crate::system::{AccessType, System, SystemPhase, SystemPhaseRef};
 use crate::system_scheduler::schedule_systems;
 use crate::view::View;
 use serde::{Deserialize, Deserializer, Serialize};
@@ -29,8 +29,20 @@ pub struct World {
     pub archetypes: Vec<Archetype>,
     #[serde(skip_deserializing)]
     pub systems: Vec<System>,
+    /// The states of the world's systems, plus the states the begin and end hooks of
+    /// [`Self::phases`] pass.
     #[serde(skip_deserializing)]
     pub states: Vec<State>,
+    /// The phases the world runs, in declaration order: each phase with a system of this world,
+    /// and each phase in which no world runs a system.
+    #[serde(default, skip_deserializing)]
+    pub phases: Vec<SystemPhase>,
+    /// Whether any of [`Self::phases`] is fixed-time.
+    #[serde(default, skip_deserializing)]
+    pub any_phase_fixed: bool,
+    /// Whether any of [`Self::phases`] runs on request.
+    #[serde(default, skip_deserializing)]
+    pub any_phase_on_request: bool,
     /// Views whose matching archetypes are all present in this world. Each entry is the view
     /// restricted to the world's own archetypes.
     #[serde(default, skip_deserializing)]
@@ -46,6 +58,11 @@ pub struct World {
     pub components: BTreeMap<ComponentRef, BTreeSet<ArchetypeRef>>,
 }
 
+/// Whether a hook gets the state passed, i.e. its access is set and is not [`AccessType::None`].
+fn is_used(access: Option<AccessType>) -> bool {
+    access.is_some_and(|access| access != AccessType::None)
+}
+
 /// The default of [`World::user_commands`]: worlds take user commands unless they opt out.
 const fn default_user_commands() -> bool {
     true
@@ -58,10 +75,10 @@ impl World {
         systems: &[System],
         states: &[State],
         phases: &[SystemPhase],
+        phases_in_worlds: &HashSet<SystemPhaseRef>,
         views: &[View],
     ) -> Result<(), EcsError> {
         let mut used_systems = HashSet::new();
-        let mut used_states = HashSet::new();
 
         for archetype in archetypes {
             if !self.archetypes_refs.iter().any(|a| a.eq(&archetype.name)) {
@@ -85,27 +102,15 @@ impl World {
                 if used_systems.insert(system.name.clone()) {
                     self.systems.push(system.clone());
                 }
-
-                for state in system.states.iter() {
-                    if used_states.insert(state.name.clone()) {
-                        let state = states
-                            .iter()
-                            .find(|s| s.name.eq(&state.name))
-                            .cloned()
-                            .expect("Failed to find state that is known to exist");
-
-                        assert!(
-                            !self.states.iter().any(|s| s.name.eq(&state.name)),
-                            "State '{}' is already in the world",
-                            state.name.type_name_raw
-                        );
-                        self.states.push(state.clone());
-                    }
-                }
             }
         }
 
-        self.scheduled_systems(phases)?;
+        self.scope_systems();
+        self.select_phases(phases, phases_in_worlds);
+        self.collect_states(states);
+
+        let world_phases = self.phases.clone();
+        self.scheduled_systems(&world_phases)?;
         if !self.systems.is_empty() {
             debug_assert_ne!(
                 self.scheduled_systems.len(),
@@ -141,6 +146,84 @@ impl World {
         }
 
         Ok(())
+    }
+
+    /// Narrows the per-world fields of each system in [`Self::systems`] to the world's archetypes.
+    ///
+    /// The system's own [`System::affected_archetypes`] stay as they are. The shared system trait
+    /// takes one slice per affected archetype, so the world fills the slot of an absent archetype
+    /// with an empty slice.
+    fn scope_systems(&mut self) {
+        let world_archetypes: HashSet<&ArchetypeRef> = self.archetypes_refs.iter().collect();
+        for system in &mut self.systems {
+            system.world_archetype_slots = system
+                .affected_archetypes
+                .iter()
+                .map(|archetype| {
+                    world_archetypes
+                        .contains(archetype)
+                        .then(|| archetype.clone())
+                })
+                .collect();
+            system.world_archetypes = system
+                .world_archetype_slots
+                .iter()
+                .flatten()
+                .cloned()
+                .collect();
+            for read in &mut system.reads {
+                read.in_world = world_archetypes.contains(&read.archetype);
+            }
+        }
+    }
+
+    /// Selects the phases the world runs into [`Self::phases`], in declaration order.
+    ///
+    /// The world runs a phase if one of its systems runs in it. It also runs a phase in which no
+    /// world runs a system, so a phase that only fires events stays in every world. With one
+    /// world, the world runs every phase.
+    ///
+    /// `phases_in_worlds` holds the phases in which any world runs a system.
+    fn select_phases(
+        &mut self,
+        phases: &[SystemPhase],
+        phases_in_worlds: &HashSet<SystemPhaseRef>,
+    ) {
+        self.phases = phases
+            .iter()
+            .filter(|phase| {
+                !phases_in_worlds.contains(&phase.name)
+                    || self.systems.iter().any(|s| s.phase == phase.name)
+            })
+            .cloned()
+            .collect();
+        self.any_phase_fixed = self.phases.iter().any(|phase| phase.fixed);
+        self.any_phase_on_request = self.phases.iter().any(|phase| phase.on_request);
+    }
+
+    /// Collects the states of the world's systems and phases into [`Self::states`].
+    ///
+    /// The order is: the states of the systems in [`Self::systems`] order, then the states the
+    /// phase begin and end hooks pass. A phase state that no hook passes is not added. A state that
+    /// is not declared is skipped; the generated code then fails to compile.
+    fn collect_states(&mut self, states: &[State]) {
+        let system_states = self.systems.iter().flat_map(|system| &system.states);
+        let phase_states = self
+            .phases
+            .iter()
+            .flat_map(|phase| &phase.states)
+            .filter(|state| is_used(state.begin_phase) || is_used(state.end_phase));
+
+        let mut used_states = HashSet::new();
+        for state_use in system_states.chain(phase_states) {
+            if !used_states.insert(state_use.name.clone()) {
+                continue;
+            }
+
+            if let Some(state) = states.iter().find(|s| s.name.eq(&state_use.name)) {
+                self.states.push(state.clone());
+            }
+        }
     }
 
     pub(crate) fn scheduled_systems(&mut self, phases: &[SystemPhase]) -> Result<(), EcsError> {

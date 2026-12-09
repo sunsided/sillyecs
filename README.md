@@ -355,6 +355,19 @@ let world = MainWorld::new(&SystemFactory, states, queue);
 
 If every system of a world is stateless, any value works as the factory, e.g. `MainWorld::new(&(), states, queue)`.
 
+### Multiple Worlds
+
+An `ecs.yaml` can declare more than one world. Each world gets only what its archetypes need:
+
+- It stores only the archetypes listed under its `archetypes`.
+- It runs a system only if the system iterates one of those archetypes. The system skips the
+  archetypes the world does not hold: `apply_all` gets an empty slice for each of them, and a
+  `reads` entry for such an archetype gets empty slices.
+- It runs a phase only if one of its systems runs in it. A phase in which no world runs a system
+  runs in every world, for its phase events. With one world, the world runs every phase.
+- Its `<World>States` holds the states its systems use, plus the states its phases pass to the
+  phase events. A world that needs no state has no `states` field and no `states` argument.
+
 ### Cross-Archetype Reads
 
 A system iterates every archetype holding all of its `inputs` and `outputs`. To also see the
