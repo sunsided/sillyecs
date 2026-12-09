@@ -216,3 +216,34 @@ fn reading_an_output_of_an_iterated_archetype_is_rejected() {
         "{error:?}"
     );
 }
+
+/// A component reached only through `reads` lists the reading system in its generated docs,
+/// like one in the system's `inputs` or `outputs`.
+#[test]
+fn reads_count_as_component_use_in_the_docs() {
+    let code = generate(
+        r"
+  - name: Traffic
+    phase: Update
+    outputs: [Speed]
+    reads:
+      - archetype: Player
+        components: [Driver]
+",
+    )
+    .expect("valid reads");
+
+    // The `ComponentId::Driver` variant's docs, which list the systems using `Driver`.
+    let start = code
+        .components
+        .find("/// The [`Driver`](DriverComponent) component.")
+        .expect("Driver variant docs");
+    let end = start
+        + code.components[start..]
+            .find("Driver = ")
+            .expect("Driver variant");
+    assert!(
+        code.components[start..end].contains("- [`TrafficSystem`] ([`SystemId::Traffic`])"),
+        "Driver must list Traffic as a system using it"
+    );
+}
