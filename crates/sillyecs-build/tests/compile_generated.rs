@@ -11,6 +11,8 @@
 //!   `Apply<X>System` impls, command queue, `EntityLocationMap` alias).
 //! - `runtime.rs` (optional) - `#[test]`s against the generated world, compiled
 //!   as a `#[cfg(test)]` module so they exercise behavior, not just types.
+//! - `ecs.nova` (optional) - `ecs.yaml` in NOVA syntax; `tests/nova.rs` checks that both
+//!   generate the same code, so the NOVA schema keeps up with the YAML keys.
 //!
 //! The test renders the four template outputs into the fixture crate at
 //! `target/sillyecs-compile-fixtures/<name>/` (a stable workspace path, not a

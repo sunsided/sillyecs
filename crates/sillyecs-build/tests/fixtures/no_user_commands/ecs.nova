@@ -1,0 +1,26 @@
+# tests/fixtures/no_user_commands/ecs.yaml in NOVA syntax (`nvf convert ecs.yaml --to nova`). Keep both files in
+# sync: the `nova` tests check that they generate the same code.
+@schema sillyecs@1.1.0
+
+allow_unsafe: false
+components:
+  - name: Position
+archetypes:
+  - name: Particle
+    components: [Position]
+worlds:
+  - name: Main
+    user_commands: false
+    archetypes: [Particle]
+phases:
+  - name: Update
+systems:
+  - name: Drift
+    phase: Update
+    stateless: true
+    commands: true
+    outputs: [Position]
+paths:
+  components: crate::user
+  states: crate::user
+  systems: crate::user

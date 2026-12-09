@@ -23,6 +23,9 @@
 #     once, not once per world (issue #97)
 #   - infallible systems (`fallible: false`) without an `Error` type, one stateless (`Spin`)
 #     and one stateful (`Draw`), in both the sequential and the parallel runners (issue #80)
+#   - every configuration key but `user_commands` (see `no_user_commands`): `ecs.nova` is this
+#     file in NOVA syntax, and `tests/nova.rs` checks that both generate the same code, so the
+#     NOVA schema cannot miss a key (issue #108). Keep both files in sync.
 
 allow_unsafe: false
 
@@ -53,12 +56,14 @@ views:
 
 worlds:
   - name: Main
+    description: The world the runtime tests drive.
     archetypes: [Particle, LivingParticle, Decoration]
   - name: Sim
     archetypes: [Decoration]
 
 phases:
   - name: Boot
+    description: Runs once on demand; no system uses it.
     manual: true
   - name: FixedUpdate
     fixed: 60Hz
@@ -98,6 +103,8 @@ systems:
       # `Input` gates `Heal` and counts its phase hooks (issue #93).
       - use: Input
         check: read
+        # `Heal` has no preflight hook; the explicit entry only covers the key.
+        preflight: none
         begin_phase: write
         end_phase: write
     outputs: [Health]

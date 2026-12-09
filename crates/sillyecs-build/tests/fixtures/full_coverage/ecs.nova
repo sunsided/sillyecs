@@ -1,0 +1,98 @@
+# tests/fixtures/full_coverage/ecs.yaml in NOVA syntax (`nvf convert ecs.yaml --to nova`). Keep both files in
+# sync: the `nova` tests check that they generate the same code.
+@schema sillyecs@1.1.0
+
+allow_unsafe: false
+states:
+  - name: Input
+  - name: Renderer
+components:
+  - name: Position
+  - name: Velocity
+  - name: Health
+  - name: Sprite
+  - name: Mesh
+archetypes:
+  - name: Particle
+    components: [Position, Velocity]
+    promotions: [LivingParticle]
+  - name: LivingParticle
+    components: [Position, Velocity, Health]
+  - name: Decoration
+    components: [Position, Sprite, Mesh]
+views:
+  - name: Movable
+    description: A position plus velocity shared by Particle and LivingParticle.
+    components: [Position, Velocity]
+worlds:
+  - name: Main
+    description: The world the runtime tests drive.
+    archetypes: [Particle, LivingParticle, Decoration]
+  - name: Sim
+    archetypes: [Decoration]
+phases:
+  - name: Boot
+    description: Runs once on demand; no system uses it.
+    manual: true
+  - name: FixedUpdate
+    fixed: 60Hz
+  - name: Update
+    on_request: true
+  - name: Render
+    manual: true
+    states:
+      - use: Renderer
+        default: write
+systems:
+  - name: Step
+    phase: FixedUpdate
+    context: true
+    inputs: [Velocity]
+    outputs: [Position]
+    lookup: [Position]
+    preflight: true
+    postflight: true
+    reads:
+      - archetype: Decoration
+        components: [Position]
+  - name: Spin
+    phase: FixedUpdate
+    stateless: true
+    fallible: false
+    outputs: [Sprite]
+  - name: Heal
+    phase: Update
+    commands: true
+    states:
+      - use: Input
+        check: read
+        preflight: none
+        begin_phase: write
+        end_phase: write
+    outputs: [Health]
+  - name: Draw
+    phase: Render
+    fallible: false
+    entities: true
+    inputs: [Position, Sprite]
+    states:
+      - use: Renderer
+        system: write
+  - name: Tint
+    phase: Update
+    stateless: true
+    outputs: [Sprite]
+  - name: Steer
+    phase: Update
+    stateless: true
+    outputs: [Velocity]
+    reads:
+      - archetype: Decoration
+        components: [Position, Mesh]
+      - archetype: Particle
+        components: [Position]
+paths:
+  components: crate::user
+  states: crate::user
+  systems: crate::user
+  entity_location_map: crate::user::LocationMap

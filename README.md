@@ -319,7 +319,7 @@ EcsCode::generate_nova(BufReader::new(file))?.write_files()?;
 
 ```
 # ecs.nova
-@schema sillyecs@1.0.0
+@schema sillyecs@1.1.0
 
 components:
   - name: Position
