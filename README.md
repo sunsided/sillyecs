@@ -60,7 +60,7 @@ into your project.
   conflicts the same way it accounts for component conflicts.
 - **Flexible phase types.** Phases can be `manual` (caller drives them), `on_request` (atomic
   request flag, swap-on-read), or fixed-step with an accumulator loop (`60 Hz` / `0.016 s`
-  syntax).
+  syntax). `manual` cannot be combined with `on_request` or `fixed`.
   Each fixed phase gets a `<phase>_alpha()` world method (e.g. `fixed_update_alpha()`) that
   returns the leftover accumulator time as a `0.0..1.0` fraction of the step, for render
   interpolation.
@@ -190,6 +190,7 @@ phases:
   - name: Update
   - name: Render
     manual: true        # Require manual call to world.apply_system_phase_render()
+    # Alternatively, instead of `manual`:
     # on_request: true  # call world.request_render_phase() to allow execution (resets atomically)
     states:
       - use: WgpuRender    # Use state in phase begin/end hooks

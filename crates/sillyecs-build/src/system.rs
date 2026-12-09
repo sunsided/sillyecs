@@ -352,6 +352,9 @@ pub struct SystemPhase {
     #[serde(default, skip_serializing, rename(deserialize = "fixed"))]
     pub fixed_input: FixedTiming,
     /// Indicates that this phase is manually called and will never be executed automatically.
+    ///
+    /// Mutually exclusive with `fixed` and [`on_request`](Self::on_request): both only take
+    /// effect in the automatic frame loop, so the build rejects either combination.
     #[serde(default)]
     pub manual: bool,
     /// Indicates that this phase is conditionally executed on a request.
