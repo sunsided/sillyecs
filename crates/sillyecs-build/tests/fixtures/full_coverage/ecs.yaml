@@ -18,6 +18,7 @@
 #   - cross-archetype `reads` (`Steer`, issue #82): columns of an archetype the system does not
 #     iterate (`Decoration`), and an input-free column of one it does iterate (`Particle`). It
 #     shares the parallel `Update` group with `Tint`, which writes another `Decoration` column.
+#     `Step` reads `Position` from `Decoration` while writing it in the archetypes it iterates.
 
 allow_unsafe: false
 
@@ -73,6 +74,10 @@ systems:
     lookup: [Position]
     preflight: true
     postflight: true
+    # Reads the column it writes, but of an archetype it does not iterate (no `Velocity`).
+    reads:
+      - archetype: Decoration
+        components: [Position]
 
   - name: Spin
     phase: FixedUpdate
