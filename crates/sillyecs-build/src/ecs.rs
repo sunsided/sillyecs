@@ -2,7 +2,7 @@ use crate::archetype::{Archetype, ArchetypeId};
 use crate::component::{Component, ComponentId};
 use crate::paths::TypePaths;
 use crate::state::State;
-use crate::system::{System, SystemId, SystemPhase};
+use crate::system::{FixedTiming, System, SystemId, SystemPhase};
 use crate::view::View;
 use crate::world::{World, WorldId};
 use serde::{Deserialize, Serialize};
@@ -128,6 +128,14 @@ fn check_u32_capacity(kind: &'static str, count: usize) -> Result<(), EcsError> 
 pub enum EcsError {
     #[error("Failed to parse the ECS definition: {0}")]
     InvalidDefinition(#[from] serde_yaml::Error),
+    /// The NOVA configuration is not valid NOVA text or does not match the schema.
+    #[cfg(feature = "nova")]
+    #[error("Failed to parse the NOVA ECS definition: {0}")]
+    InvalidNovaDefinition(#[from] novafile_serde::Error),
+    /// The NOVA configuration could not be read.
+    #[cfg(feature = "nova")]
+    #[error("Failed to read the ECS definition: {0}")]
+    ReadFailed(#[from] std::io::Error),
     #[error("Component '{0}' is defined more than once.")]
     DuplicateComponentDefinition(String),
     #[error("Component '{0}' in archetype '{1}' is not defined in the ECS components.")]
@@ -150,6 +158,20 @@ pub enum EcsError {
     PromotionToSelf(String),
     #[error("System {1} uses undefined phase '{0}'.")]
     MissingPhase(String, String),
+    /// Phase `{0}` is both `manual` and fixed-time. A manual phase only runs through its
+    /// `apply_system_phase_*` entry point, which executes one step and never drives the
+    /// fixed-time accumulator, so the `fixed` setting would silently have no effect.
+    #[error(
+        "Phase '{0}' is marked both `manual` and `fixed`. A manual phase runs exactly one step per call and ignores the fixed-time accumulator; remove one of the two settings."
+    )]
+    ManualFixedPhase(String),
+    /// Phase `{0}` is both `manual` and `on_request`. The request flag is only consumed by
+    /// `apply_system_phases` / `par_apply_system_phases`, which skip manual phases, so
+    /// requesting the phase would silently do nothing.
+    #[error(
+        "Phase '{0}' is marked both `manual` and `on_request`. Requests are only serviced by `apply_system_phases`, which skips manual phases; remove one of the two settings."
+    )]
+    ManualOnRequestPhase(String),
     #[error("World {0} uses no archetypes.")]
     WorldWithoutArchetypes(String),
     #[error("World {1} uses undefined archetype {0}.")]
@@ -355,6 +377,31 @@ impl Ecs {
             }) {
                 return Err(EcsError::NoMatchingArchetypeForView(
                     view.name.type_name_raw.clone(),
+                ));
+            }
+        }
+
+        Ok(())
+    }
+
+    /// Ensures that no phase combines `manual` with a setting only the frame loop honours.
+    ///
+    /// Runs on the deserialized input, before [`SystemPhase::finish`] derives
+    /// [`SystemPhase::fixed`], so the raw `fixed_input` is checked instead.
+    ///
+    /// # Errors
+    ///
+    /// - [`EcsError::ManualFixedPhase`] if a manual phase also sets `fixed`.
+    /// - [`EcsError::ManualOnRequestPhase`] if a manual phase also sets `on_request`.
+    pub(crate) fn ensure_phase_consistency(&self) -> Result<(), EcsError> {
+        for phase in self.phases.iter().filter(|phase| phase.manual) {
+            if phase.fixed_input != FixedTiming::None {
+                return Err(EcsError::ManualFixedPhase(phase.name.type_name_raw.clone()));
+            }
+
+            if phase.on_request {
+                return Err(EcsError::ManualOnRequestPhase(
+                    phase.name.type_name_raw.clone(),
                 ));
             }
         }

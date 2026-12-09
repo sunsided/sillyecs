@@ -6,9 +6,8 @@
 // only reaches the generated items' public API: systems are built with `From`,
 // not through their private tuple fields.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::HashMap;
 use std::convert::Infallible;
-use std::sync::Mutex;
 
 // Exercises `paths.entity_location_map` pointing into the user crate (think
 // `fxhash::FxHashMap`).
@@ -44,8 +43,16 @@ pub struct MeshData(pub [[f32; 16]; 16]);
 
 // --- States -------------------------------------------------------------------
 
+/// Gates `HealSystem` and counts its phase hooks, so the runtime tests can see which ran.
 #[derive(Debug, Default)]
-pub struct InputState;
+pub struct InputState {
+    /// Makes `HealSystem` report not-ready while `true`.
+    pub paused: bool,
+    /// How often `HealSystem::on_begin_phase` ran.
+    pub begin_phase_calls: u32,
+    /// How often `HealSystem::on_end_phase` ran.
+    pub end_phase_calls: u32,
+}
 
 #[derive(Debug, Default)]
 pub struct RendererState;
@@ -133,14 +140,27 @@ impl ApplyStepSystem for StepSystem {
 
 impl ApplyHealSystem for HealSystem {
     type Error = Infallible;
+
+    fn is_ready(&self, input: &InputState) -> bool {
+        !input.paused
+    }
+
+    fn on_begin_phase(&mut self, input: &mut InputState) -> Result<(), Self::Error> {
+        input.begin_phase_calls += 1;
+        Ok(())
+    }
+
+    fn on_end_phase(&mut self, input: &mut InputState) -> Result<(), Self::Error> {
+        input.end_phase_calls += 1;
+        Ok(())
+    }
 }
 
-impl ApplyDrawSystem for DrawSystem {
-    type Error = Infallible;
-}
+// `Draw` and `Spin` are `fallible: false`: no `Error` type, and their hooks return `()`.
+impl ApplyDrawSystem for DrawSystem {}
 
 impl ApplySpinSystem for SpinSystem {
-    type Error = Infallible;
+    fn on_begin_phase(&mut self) {}
 }
 
 impl ApplyTintSystem for TintSystem {
@@ -159,68 +179,12 @@ pub enum UserCommand {
     Spawn,
 }
 
-// The queue is generic over its command type and implements only the runtime
-// traits from `sillyecs`, like a queue from a support crate would (e.g.
-// game-toolkit-ecs's `ChannelQueue`). The generated `WorldCommandSender` /
-// `WorldCommandReceiver` come from blanket impls.
-
-pub struct Queue<C> {
-    queue: Mutex<VecDeque<C>>,
-}
+// The runtime crate's queue serves any `WorldCommand<U>`; the generated
+// `WorldCommandSender` / `WorldCommandReceiver` come from blanket impls over the
+// runtime `CommandSender` / `CommandReceiver` traits it implements.
 
 /// The fixture world's command queue.
-pub type CommandQueue = Queue<WorldCommand<UserCommand>>;
-
-impl<C> Queue<C> {
-    pub fn new() -> Self {
-        Self {
-            queue: Mutex::new(VecDeque::new()),
-        }
-    }
-}
-
-impl<C> Default for Queue<C> {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-#[derive(Debug)]
-pub struct CommandQueueClosed;
-
-impl std::fmt::Display for CommandQueueClosed {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("command queue mutex poisoned")
-    }
-}
-
-impl std::error::Error for CommandQueueClosed {}
-
-impl<C> ::sillyecs::CommandSender for Queue<C> {
-    type Command = C;
-    type Error = CommandQueueClosed;
-
-    fn send(&self, command: C) -> Result<(), Self::Error> {
-        self.queue
-            .lock()
-            .map_err(|_| CommandQueueClosed)?
-            .push_back(command);
-        Ok(())
-    }
-}
-
-impl<C> ::sillyecs::CommandReceiver for Queue<C> {
-    type Command = C;
-    type Error = CommandQueueClosed;
-
-    fn recv(&self) -> Result<Option<C>, Self::Error> {
-        Ok(self
-            .queue
-            .lock()
-            .map_err(|_| CommandQueueClosed)?
-            .pop_front())
-    }
-}
+pub type CommandQueue = ::sillyecs::CommandQueue<WorldCommand<UserCommand>>;
 
 impl<E, Q> WorldUserCommandHandler for MainWorld<E, Q>
 where

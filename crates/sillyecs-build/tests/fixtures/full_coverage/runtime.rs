@@ -46,7 +46,7 @@ fn despawning_moves_the_last_entity_into_the_hole() {
     assert!(world.is_empty());
 }
 
-/// Commands travel through the user's queue, which only implements the runtime
+/// Commands travel through the runtime crate's queue, which only implements the runtime
 /// `CommandSender`/`CommandReceiver`, and are applied on the next phase run.
 #[test]
 fn queued_commands_are_applied_by_the_next_phase_run() {
@@ -127,5 +127,34 @@ fn fixed_accumulator_adds_only_the_frame_delta() {
         // The remainder never exceeds the delta added, which fits between `before` and now.
         let remainder = world.fixed_update_alpha() * SystemPhase::FIXED_UPDATE_SECS;
         assert!(remainder <= elapsed, "remainder {remainder} above the elapsed {elapsed}");
+    }
+}
+
+/// Regression for issue #93: a system that reports not-ready skips its phase hooks in both
+/// runners. The parallel runner used a non-short-circuiting `&`, so it still ran
+/// `on_begin_phase`, and it ran `on_end_phase` unconditionally.
+#[test]
+fn not_ready_system_skips_its_phase_hooks() {
+    let runners: [(&str, fn(&mut MainWorld<NoOpPhaseEvents, CommandQueue>)); 2] = [
+        ("sequential", MainWorld::apply_system_phases),
+        ("parallel", MainWorld::par_apply_system_phases),
+    ];
+
+    for (name, run) in runners {
+        let mut world = world();
+        world.states.input.paused = true;
+        world.request_update_phase();
+        run(&mut world);
+
+        assert_eq!(world.states.input.begin_phase_calls, 0, "{name}: on_begin_phase ran");
+        assert_eq!(world.states.input.end_phase_calls, 0, "{name}: on_end_phase ran");
+
+        // Control: once ready, the same run reaches both hooks, so the zeros above are not vacuous.
+        world.states.input.paused = false;
+        world.request_update_phase();
+        run(&mut world);
+
+        assert_eq!(world.states.input.begin_phase_calls, 1, "{name}: on_begin_phase skipped");
+        assert_eq!(world.states.input.end_phase_calls, 1, "{name}: on_end_phase skipped");
     }
 }

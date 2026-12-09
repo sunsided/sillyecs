@@ -11,6 +11,8 @@ mod system_scheduler;
 mod view;
 mod world;
 
+#[cfg(feature = "nova")]
+pub use crate::code::ECS_SCHEMA;
 pub use crate::code::EcsCode;
 pub use crate::ecs::EcsError;
 use serde::Serialize;

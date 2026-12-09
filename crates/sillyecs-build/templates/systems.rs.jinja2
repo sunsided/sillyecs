@@ -355,7 +355,9 @@ pub struct {{ system.name.type }}({{ system.data_type }});
 #[allow(dead_code)]
 {{ lint_allows }}
 pub trait Apply{{ system.name.type }}: System {
+    {%- if system.fallible %}
     type Error: core::error::Error;
+    {%- endif %}
 
     /// Indicates whether this system is ready for action.
     ///
@@ -407,9 +409,9 @@ pub trait Apply{{ system.name.type }}: System {
                 todo!("Invalid state use in ECS construction"),
             {%- endif %}
         {%- endfor %}
-    ) -> Result<(), Self::Error> {
+    ){% if system.fallible %} -> Result<(), Self::Error> {
         Ok(())
-    }
+    }{% else %} {}{% endif %}
 
     /// Executed at the end of the phase (for this system).
     ///
@@ -434,9 +436,9 @@ pub trait Apply{{ system.name.type }}: System {
                 todo!("Invalid state use in ECS construction"),
             {%- endif %}
         {%- endfor %}
-    ) -> Result<(), Self::Error> {
+    ){% if system.fallible %} -> Result<(), Self::Error> {
         Ok(())
-    }
+    }{% else %} {}{% endif %}
     {%- if system.preflight %}
 
     /// Inspects all components before the actual operation starts.
