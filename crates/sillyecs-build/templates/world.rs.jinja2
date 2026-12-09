@@ -1468,7 +1468,12 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
                 Ok(Some(cmd)) => {
                     match cmd {
                         WorldCommand::SpawnEntity(data) => self.handle_spawn_command(data),
-                        WorldCommand::DespawnEntity(id) => self.handle_despawn_command(id).expect("Failed to despawn"),
+                        // A queued despawn cannot report the error to its sender; drop it.
+                        WorldCommand::DespawnEntity(id) => {
+                            if let Err(error) = self.handle_despawn_command(id) {
+                                ::sillyecs::tracing::error!(%error, "Dropped queued despawn");
+                            }
+                        }
                         WorldCommand::User(cmd) => self.handle_user_command(cmd),
                     }
                 }
@@ -1508,9 +1513,12 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
                 {%- endif %}
             },
             {%- endfor %}
-            // TODO: Make it a non-panic on release builds?
+            // Worlds share systems, so a system may queue an archetype this world lacks; drop it.
             #[allow(unreachable_patterns)]
-            unhandled => panic!("Cannot spawn entity for {id} which is not known to this world.", id = unhandled.archetype_id())
+            unhandled => ::sillyecs::tracing::error!(
+                archetype = %unhandled.archetype_id(),
+                "Dropped queued spawn of an archetype not known to this world"
+            ),
         }
     }
 

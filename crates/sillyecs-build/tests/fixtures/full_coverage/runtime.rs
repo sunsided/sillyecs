@@ -296,3 +296,40 @@ fn singleton_reads_are_none_until_the_entity_exists() {
         assert!((velocity.y - 1.0).abs() < f32::EPSILON, "{name}: after the despawn");
     }
 }
+
+/// Two systems may queue a despawn of the same entity in one phase. The second despawn finds
+/// no entity; a queued command cannot return the error, so it is logged and dropped.
+#[test]
+fn queued_despawn_of_a_missing_entity_is_dropped() {
+    let mut world = world();
+    let id = spawn_particle(&mut world);
+    let other = spawn_particle(&mut world);
+
+    for _ in 0..2 {
+        world
+            .command(WorldCommand::DespawnEntity(id))
+            .expect("queue despawn");
+    }
+
+    world.apply_system_phases();
+    assert!(world.get_particle_entity(id).is_none(), "the first despawn is applied");
+    assert!(world.get_particle_entity(other).is_some(), "the other particle stays");
+    assert_eq!(world.len(), 1);
+}
+
+/// `Sim` lacks `Player`. Worlds share systems, so a system can queue a spawn of an archetype
+/// its world lacks; the command is logged and dropped.
+#[test]
+fn queued_spawn_of_an_archetype_the_world_lacks_is_dropped() {
+    let mut sim: SimWorld<NoOpPhaseEvents, CommandQueue> =
+        SimWorld::new(&SystemFactory, CommandQueue::new());
+    let data = PlayerEntityData {
+        position: PositionData::default(),
+        health: HealthData(1),
+    };
+    sim.command(WorldCommand::SpawnEntity(ArchetypeEntityData::Player(data)))
+        .expect("queue spawn");
+
+    sim.apply_system_phases();
+    assert!(sim.is_empty(), "nothing was spawned");
+}

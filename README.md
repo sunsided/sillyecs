@@ -747,7 +747,9 @@ Systems with `commands: true` can send `WorldCommand::DespawnEntity(id)` and
 `WorldCommand::SpawnEntity(ArchetypeEntityData::BackgroundObject(..))` instead. Commands are
 applied before and after each phase, not between systems, so the old entity stays visible to the
 rest of the phase. The sender never learns the new ID, and a `DespawnEntity` for an ID that no
-longer exists panics, while `despawn_by_id` returns an error.
+longer exists is logged via `tracing` and dropped, while the queued spawn still happens;
+`despawn_by_id` returns the error instead. A queued `SpawnEntity` of an archetype the world lacks
+is logged and dropped as well.
 
 **One archetype, kind in the data.** If the entity changes kind often or other entities refer to
 it by ID, keep it in one archetype and express the kind as component data: an enum field or a
