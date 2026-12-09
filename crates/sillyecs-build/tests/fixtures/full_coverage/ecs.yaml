@@ -25,6 +25,9 @@
 #     `Decoration` reads of `Step` and `Steer` target an archetype the world lacks (issue #104)
 #   - infallible systems (`fallible: false`) without an `Error` type, one stateless (`Spin`)
 #     and one stateful (`Draw`), in both the sequential and the parallel runners (issue #80)
+#   - a singleton archetype (`Player`, issue #83): fallible spawns, the `world.player()`
+#     accessor, and a `reads` entry (`Steer`) that gets the one row as an `Option`. `Sim` lacks
+#     `Player`, so its `Steer` gets `None` unconditionally
 #   - every configuration key but `user_commands` (see `no_user_commands`): `ecs.nova` is this
 #     file in NOVA syntax, and `tests/nova.rs` checks that both generate the same code, so the
 #     NOVA schema cannot miss a key (issue #108). Keep both files in sync.
@@ -50,6 +53,9 @@ archetypes:
     components: [Position, Velocity, Health]
   - name: Decoration
     components: [Position, Sprite, Mesh]
+  - name: Player
+    components: [Position, Health]
+    singleton: true
 
 views:
   - name: Movable
@@ -59,7 +65,7 @@ views:
 worlds:
   - name: Main
     description: The world the runtime tests drive.
-    archetypes: [Particle, LivingParticle, Decoration]
+    archetypes: [Particle, LivingParticle, Decoration, Player]
   - name: Sim
     archetypes: [Particle]
 
@@ -136,6 +142,10 @@ systems:
       # entry is meant to read a column of an iterated archetype; keep `Velocity` in `Particle`
       # (or give `Steer` an input `Particle` has) so it stays that case.
       - archetype: Particle
+        components: [Position]
+      # A singleton archetype: one `Option` of the row instead of slices. `Heal` writes its
+      # `Health` in the same parallel group, so the read must borrow only the `Position` column.
+      - archetype: Player
         components: [Position]
 
 # --- paths (the compile test strips everything from this line on for the bare-name variant)

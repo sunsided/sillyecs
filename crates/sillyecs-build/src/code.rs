@@ -73,7 +73,7 @@ impl EcsCode {
     ///
     /// The configuration has the same structure as the YAML one for [`EcsCode::generate`]. It
     /// is validated against the bundled schema `schema/ecs.novs` before it is read. A
-    /// `@schema sillyecs@1.1.0` line in the document is optional.
+    /// `@schema sillyecs@1.2.0` line in the document is optional.
     ///
     /// # Errors
     /// Returns [`EcsError::ReadFailed`] if the reader fails or does not give UTF-8 text,

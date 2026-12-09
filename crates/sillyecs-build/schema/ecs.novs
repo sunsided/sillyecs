@@ -1,7 +1,7 @@
 # The sillyecs ECS configuration, for `EcsCode::generate_nova`.
 # Fields have no defaults here: absent fields take the defaults of the Rust model.
 # Unlike YAML, names must be unique and not empty (`@key`, `@len`).
-@schema sillyecs@1.1.0
+@schema sillyecs@1.2.0
 @root Ecs
 
 # A type name, e.g. `Position` or `FixedUpdate`.
@@ -30,6 +30,8 @@ record Archetype:
   components: list<Name>
   # The archetypes this archetype can be promoted to.
   promotions?: list<Name>
+  # Whether the archetype holds at most one entity.
+  singleton?: bool
 
 # A named component view shared across archetypes.
 record View:

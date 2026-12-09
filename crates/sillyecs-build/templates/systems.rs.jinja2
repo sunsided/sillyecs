@@ -553,7 +553,7 @@ pub trait Apply{{ system.name.type }}: System {
     {%- for read in system.reads %}
     ///
     /// ### Reads from [`{{ read.archetype.type }}`]
-    /// - `{{ read.archetype.field }}_reads`: The archetype's columns, see [`{{ system.name.raw }}{{ read.archetype.raw }}Reads`].
+    /// - `{{ read.archetype.field }}_reads`: {% if read.singleton %}The singleton archetype's one entity, or `None` while it does not exist{% else %}The archetype's columns{% endif %}, see [`{{ system.name.raw }}{{ read.archetype.raw }}Reads`].
     {%- endfor %}
     #[allow(unused_variables)]
     fn apply_single(
@@ -583,7 +583,7 @@ pub trait Apply{{ system.name.type }}: System {
         {{ output.field }}: &mut {{ output.type }},
         {%- endfor %}
         {%- for read in system.reads %}
-        {{ read.archetype.field }}_reads: {{ system.name.raw }}{{ read.archetype.raw }}Reads<'_>,
+        {{ read.archetype.field }}_reads: {% if read.singleton %}Option<{{ system.name.raw }}{{ read.archetype.raw }}Reads<'_>>{% else %}{{ system.name.raw }}{{ read.archetype.raw }}Reads<'_>{% endif %},
         {%- endfor %}
         {%- if system.emits_commands %}
         commands: &impl WorldCommandSender
@@ -604,7 +604,7 @@ pub trait Apply{{ system.name.type }}: System {
     {%- for read in system.reads %}
     ///
     /// ### Reads from [`{{ read.archetype.type }}`]
-    /// - `{{ read.archetype.field }}_reads`: The archetype's columns, see [`{{ system.name.raw }}{{ read.archetype.raw }}Reads`].
+    /// - `{{ read.archetype.field }}_reads`: {% if read.singleton %}The singleton archetype's one entity, or `None` while it does not exist{% else %}The archetype's columns{% endif %}, see [`{{ system.name.raw }}{{ read.archetype.raw }}Reads`].
     {%- endfor %}
     fn apply_many(
         &mut self,
@@ -633,7 +633,7 @@ pub trait Apply{{ system.name.type }}: System {
         {{ output.fields }}: &mut [{{ output.type }}],
         {%- endfor %}
         {%- for read in system.reads %}
-        {{ read.archetype.field }}_reads: {{ system.name.raw }}{{ read.archetype.raw }}Reads<'_>,
+        {{ read.archetype.field }}_reads: {% if read.singleton %}Option<{{ system.name.raw }}{{ read.archetype.raw }}Reads<'_>>{% else %}{{ system.name.raw }}{{ read.archetype.raw }}Reads<'_>{% endif %},
         {%- endfor %}
         {%- if system.emits_commands %}
         commands: &impl WorldCommandSender
@@ -710,7 +710,7 @@ pub trait Apply{{ system.name.type }}: System {
         mut {{ output.fields }}: [&mut [{{ output.type }}]; {{ system.affected_archetype_count }}],
         {%- endfor %}
         {%- for read in system.reads %}
-        {{ read.archetype.field }}_reads: {{ system.name.raw }}{{ read.archetype.raw }}Reads<'_>,
+        {{ read.archetype.field }}_reads: {% if read.singleton %}Option<{{ system.name.raw }}{{ read.archetype.raw }}Reads<'_>>{% else %}{{ system.name.raw }}{{ read.archetype.raw }}Reads<'_>{% endif %},
         {%- endfor %}
         {%- if system.emits_commands %}
         commands: &impl WorldCommandSender
@@ -790,7 +790,7 @@ impl {{ system.name.type }} {
         {{ output.fields }}: &mut [{{ output.type }}],
         {%- endfor %}
         {%- for read in system.reads %}
-        {{ read.archetype.field }}_reads: {{ system.name.raw }}{{ read.archetype.raw }}Reads<'_>,
+        {{ read.archetype.field }}_reads: {% if read.singleton %}Option<{{ system.name.raw }}{{ read.archetype.raw }}Reads<'_>>{% else %}{{ system.name.raw }}{{ read.archetype.raw }}Reads<'_>{% endif %},
         {%- endfor %}
         {%- if system.emits_commands %}
         commands: &impl WorldCommandSender
@@ -864,7 +864,7 @@ impl {{ system.name.type }} {
         mut {{ output.fields }}: [&mut [{{ output.type }}]; {{ system.affected_archetype_count }}],
         {%- endfor %}
         {%- for read in system.reads %}
-        {{ read.archetype.field }}_reads: {{ system.name.raw }}{{ read.archetype.raw }}Reads<'_>,
+        {{ read.archetype.field }}_reads: {% if read.singleton %}Option<{{ system.name.raw }}{{ read.archetype.raw }}Reads<'_>>{% else %}{{ system.name.raw }}{{ read.archetype.raw }}Reads<'_>{% endif %},
         {%- endfor %}
         {%- if system.emits_commands %}
         commands: &impl WorldCommandSender
@@ -960,6 +960,24 @@ impl core::ops::DerefMut for {{ system.name.type }} {
 {%- endfor %}
 {%- for system in ecs.systems %}
 {%- for read in system.reads %}
+{%- if read.singleton %}
+
+/// Read-only components of the one entity of the singleton [`{{ read.archetype.type }}`]
+/// archetype, handed to the [`{{ system.name.type }}`] system's `apply_many` and `apply_single`
+/// hooks.
+///
+/// The hooks get it as an `Option`: `None` while the entity does not exist, or if the world does
+/// not contain the archetype.
+#[derive(Debug, Clone, Copy)]
+#[allow(dead_code)]
+{{ lint_allows }}
+pub struct {{ system.name.raw }}{{ read.archetype.raw }}Reads<'a> {
+    {%- for component in read.components %}
+    /// The entity's [`{{ component.type }}`] component.
+    pub {{ component.field }}: &'a {{ component.type }},
+    {%- endfor %}
+}
+{%- else %}
 
 /// Read-only columns of the [`{{ read.archetype.type }}`] archetype, handed to the
 /// [`{{ system.name.type }}`] system's `apply_many` and `apply_single` hooks.
@@ -975,6 +993,7 @@ pub struct {{ system.name.raw }}{{ read.archetype.raw }}Reads<'a> {
     pub {{ component.fields }}: &'a [{{ component.type }}],
     {%- endfor %}
 }
+{%- endif %}
 {%- endfor %}
 {%- if (system.lookup | count) > 0 %}
 

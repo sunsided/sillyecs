@@ -14,6 +14,10 @@ pub struct Archetype {
     pub components: Vec<ComponentRef>,
     #[serde(default, skip_serializing)]
     pub promotions: Vec<ArchetypeRef>,
+    /// Whether the archetype holds at most one entity. Its spawn functions then return
+    /// `Result`, and `reads` of it get the one row as an `Option` instead of slices.
+    #[serde(default)]
+    pub singleton: bool,
 
     /// The promotion information. Available after a call to [`Archetype::finish`](Archetype::finish).
     #[serde(skip_deserializing, default)]

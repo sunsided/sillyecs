@@ -507,6 +507,7 @@ impl HasComponent<{{ component_name.type }}> for {{ archetype.name.raw }}EntityC
     }
 }
 {%- endfor %}
+{%- if not archetype.singleton %}
 {{ lint_allows }}
 impl {{ archetype.name.raw }}EntityData {
     /// Spawn this entity into the given world.
@@ -532,6 +533,7 @@ impl {{ archetype.name.raw }}EntityComponents {
         world.spawn(self)
     }
 }
+{%- endif %}
 
 {{ lint_allows }}
 impl core::ops::Deref for {{ archetype.name.raw }}Entity {

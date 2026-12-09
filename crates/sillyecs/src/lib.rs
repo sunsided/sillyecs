@@ -7,6 +7,7 @@ mod flatten_copy_slices;
 mod flatten_slices;
 mod flatten_slices_mut;
 mod frame_context;
+mod singleton_exists;
 mod world;
 mod world_id;
 
@@ -17,6 +18,7 @@ pub use flatten_copy_slices::FlattenCopySlices;
 pub use flatten_slices::FlattenSlices;
 pub use flatten_slices_mut::FlattenSlicesMut;
 pub use frame_context::FrameContext;
+pub use singleton_exists::SingletonExists;
 pub use world::World;
 pub use world_id::WorldId;
 

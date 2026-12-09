@@ -169,7 +169,7 @@ impl ApplyTintSystem for TintSystem {
 
 // Steers every particle towards the sum of the decorations' positions, so the runtime test can
 // see that the other archetype's columns arrive. `y` also counts the `Particle` rows and adds the
-// first mesh's first vertex, so every read column is used.
+// first mesh's first vertex and the singleton player's `y`, so every read column is used.
 impl ApplySteerSystem for SteerSystem {
     type Error = Infallible;
 
@@ -178,10 +178,12 @@ impl ApplySteerSystem for SteerSystem {
         velocities: &mut [VelocityComponent],
         decoration_reads: SteerDecorationReads<'_>,
         particle_reads: SteerParticleReads<'_>,
+        player_reads: Option<SteerPlayerReads<'_>>,
     ) {
         let x: f32 = decoration_reads.positions.iter().map(|p| p.x).sum();
         let mesh = decoration_reads.meshes.first().map_or(0.0, |m| m.0[0][0]);
-        let y = particle_reads.positions.len() as f32 + mesh;
+        let player = player_reads.map_or(0.0, |player| player.position.y);
+        let y = particle_reads.positions.len() as f32 + mesh + player;
         for velocity in velocities {
             velocity.x = x;
             velocity.y = y;

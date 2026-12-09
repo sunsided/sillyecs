@@ -28,6 +28,11 @@ _Avoid_: field, attribute, property
 A fixed set of components. Every entity belongs to exactly one archetype.
 _Avoid_: entity type, kind, table
 
+**Singleton archetype**:
+An archetype declared with `singleton: true`, which holds at most one entity per world. Spawning a
+second entity fails, and reading it yields the one entity or nothing.
+_Avoid_: resource, global, unique entity
+
 **World**:
 A self-contained set of entities, restricted to chosen archetypes, together with the systems and
 states that act on them.
