@@ -143,6 +143,7 @@ struct ConditionalPhaseFlags {
 impl ConditionalPhaseFlags {
     {%- for phase in ecs.phases %}
     {%- if phase.on_request %}
+    // from ecs config: phase {{ phase.name.raw }}
     /// Reads and clears the request flag for the
     /// [`{{ phase.name.raw }}`](SystemPhase::{{ phase.name.raw }}) phase via
     /// `swap(false, AcqRel)`. Returns `true` if a request was pending.
@@ -190,6 +191,7 @@ pub trait WorldEntityRegistry {
 }
 {% for world in ecs.worlds %}
 
+// from ecs config: world {{ world.name.raw }}
 /// A world containing all archetypes.
 #[derive(Debug)]
 {{ lint_allows }}
@@ -219,12 +221,14 @@ pub struct {{ world.name.type }}<E, Q> {
     command_queue: Q
 }
 
+// from ecs config: world {{ world.name.raw }}
 {{ lint_allows }}
 impl<E, Q> ::sillyecs::World for {{ world.name.type }}<E, Q> {
     const ID: ::sillyecs::WorldId = ::sillyecs::WorldId::new_from(core::num::NonZeroU64::new({{ world.id }}).expect("Invalid ID on ECS construction time"));
 }
 {%- if (world.states | length) > 0 %}
 
+// from ecs config: world {{ world.name.raw }}
 /// The user states used in the world.
 ///
 /// It encapsulates ownership of and access to the following state types:
@@ -234,6 +238,7 @@ impl<E, Q> ::sillyecs::World for {{ world.name.type }}<E, Q> {
 {{ lint_allows }}
 pub struct {{ world.name.type }}States {
     {%- for state in world.states %}
+    // from ecs config: state {{ state.name.raw }}
     {%- if state.description %}
     /// {{ state.description }}
     {%- else %}
@@ -248,6 +253,7 @@ pub struct {{ world.name.type }}States {
     {%- endfor %}
 }
 
+// from ecs config: world {{ world.name.raw }}
 #[allow(dead_code)]
 {{ lint_allows }}
 impl {{ world.name.type }}States {
@@ -267,6 +273,7 @@ impl {{ world.name.type }}States {
 
 {%- endif %}
 
+// from ecs config: world {{ world.name.raw }}
 /// The archetypes used in the world.
 #[derive(Debug, Clone, Default)]
 {{ lint_allows }}
@@ -277,6 +284,7 @@ struct {{ world.name.type }}Archetypes {
     pub collection: {{ world.name.type }}ArchetypeCollection
 }
 
+// from ecs config: world {{ world.name.raw }}
 /// The archetypes used in the world.
 #[derive(Debug, Clone, Default)]
 {{ lint_allows }}
@@ -286,6 +294,7 @@ struct {{ world.name.type }}ArchetypeCollection {
     {%- endfor %}
 }
 
+// from ecs config: world {{ world.name.raw }}
 /// The systems.
 #[derive(Debug)]
 {{ lint_allows }}
@@ -295,10 +304,12 @@ pub struct {{ world.name.type }}Systems {
     {%- endfor %}
 }
 
+// from ecs config: world {{ world.name.raw }}
 {{ lint_allows }}
 impl {{ world.name.type }}Systems {
     {%- for system in world.systems %}
 
+    // from ecs config: system {{ system.name.raw }}
     /// Gives immutable access to the [`{{ system.data_type }}`] of the [`{{ system.name.type }}`].
     #[inline]
     pub fn as_{{ system.name.field }}_ref(&self) -> &{{ system.data_type }} {
@@ -316,6 +327,7 @@ impl {{ world.name.type }}Systems {
 }
 {%- for system in world.systems %}
 
+// from ecs config: world {{ world.name.raw }} (system {{ system.name.raw }})
 {{ lint_allows }}
 impl AsRef<{{ system.data_type }}> for {{ world.name.type }}Systems {
     #[inline]
@@ -324,6 +336,7 @@ impl AsRef<{{ system.data_type }}> for {{ world.name.type }}Systems {
     }
 }
 
+// from ecs config: world {{ world.name.raw }} (system {{ system.name.raw }})
 {{ lint_allows }}
 impl AsMut<{{ system.data_type }}> for {{ world.name.type }}Systems {
     #[inline]
@@ -335,6 +348,7 @@ impl AsMut<{{ system.data_type }}> for {{ world.name.type }}Systems {
 {%- for archetype in world.archetypes %}
 {%- if not archetype.singleton %}
 
+// from ecs config: world {{ world.name.raw }} (archetype {{ archetype.name.raw }})
 /// Spawns an entity into the world.
 {{ lint_allows }}
 impl<E, Q> Spawn<{{ archetype.name.raw }}EntityData> for {{ world.name.type }}<E, Q> {
@@ -345,6 +359,7 @@ impl<E, Q> Spawn<{{ archetype.name.raw }}EntityData> for {{ world.name.type }}<E
     }
 }
 
+// from ecs config: world {{ world.name.raw }} (archetype {{ archetype.name.raw }})
 /// Spawns an entity into the world.
 {{ lint_allows }}
 impl<E, Q> Spawn<{{ archetype.name.raw }}EntityComponents> for {{ world.name.type }}<E, Q> {
@@ -357,6 +372,7 @@ impl<E, Q> Spawn<{{ archetype.name.raw }}EntityComponents> for {{ world.name.typ
 {%- endif %}
 {%- endfor %}
 
+// from ecs config: world {{ world.name.raw }}
 #[allow(dead_code)]
 {{ lint_allows }}
 impl<Q> {{ world.name.type }}<NoOpPhaseEvents, Q> {
@@ -382,6 +398,7 @@ impl<Q> {{ world.name.type }}<NoOpPhaseEvents, Q> {
     }
 }
 
+// from ecs config: world {{ world.name.raw }}
 #[allow(dead_code)]
 {{ lint_allows }}
 impl<E, Q> {{ world.name.type }}<E, Q> {
@@ -445,6 +462,7 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
     {%- for phase in world.phases %}
     {%- if phase.on_request %}
 
+    // from ecs config: phase {{ phase.name.raw }}
     /// Requests execution of the [`{{ phase.name.raw }}`](SystemPhase::{{ phase.name.raw }}) phase.
     ///
     /// # Semantics
@@ -479,6 +497,7 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
     {%- endif %}
     {%- if phase.fixed %}
 
+    // from ecs config: phase {{ phase.name.raw }}
     /// Returns how far the [`{{ phase.name.raw }}`](SystemPhase::{{ phase.name.raw }}) fixed-time phase
     /// is into its next step, as a fraction of [`SystemPhase::{{ phase.name.field | upper }}_SECS`].
     ///
@@ -497,6 +516,7 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
     {%- endfor %}
     {%- for archetype in world.archetypes %}
 
+    // from ecs config: archetype {{ archetype.name.raw }}
     /// Spawn a new `{{ archetype.name.raw }}` entity into the world given its [`{{ archetype.name.raw }}EntityData`].
     {%- if archetype.singleton %}
     ///
@@ -574,6 +594,7 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
     {%- endif %}
     {%- endfor %}
 
+    // from ecs config: world {{ world.name.raw }}
     /// Runs a per-frame update of the frame context at the start of a frame.
     ///
     /// Returns the frame delta in seconds, for the fixed-step accumulators: the phase hooks
@@ -598,6 +619,7 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
     }
     {%- for phase in world.phases %}
 
+    // from ecs config: phase {{ phase.name.raw }}
     /// Runs a per-frame update of the frame context at the start of a frame.
     fn on_begin_{{ phase.name.field }}_phase(&mut self) {
         let now = ::sillyecs::Instant::now();
@@ -618,6 +640,7 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
     }
     {%- endfor %}
 
+    // from ecs config: world {{ world.name.raw }}
     /// Apply all system phases sequentially.
     ///
     /// This method executes all system phases in sequence.
@@ -641,14 +664,14 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
         self.handle_commands();
 
         {%- for phase in world.phases %}
-        {%- if phase.manual %}
 
+        // from ecs config: phase {{ phase.name.raw }}
+        {%- if phase.manual %}
         // NOTE: The {{ phase.name.raw }} phase is marked manual and will be skipped here.
         //       self.{% if world.parallel %}par_{% endif %}apply_system_phase_{{ phase.name.field }}();
         {%- else %}
         {%- if not phase.fixed %}
         {%- if phase.on_request %}
-
         // The {{ phase.name.raw }} phase is conditional.
         if self.phase_flags.is_{{ phase.name.field }}_requested() {
             self.apply_system_phase_{{ phase.name.field }}();
@@ -659,7 +682,6 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
         {%- endif %}
         {%- else %}
         {%- if phase.on_request %}
-
         // The {{ phase.name.raw }} phase is conditional.
         if self.phase_flags.is_{{ phase.name.field }}_requested() {
             // Apply fixed-time loop for phase {{ phase.name.raw }}
@@ -671,7 +693,6 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
             }
         }
         {%- else %}
-
         // Apply fixed-time loop for phase {{ phase.name.raw }}
         self.context.fixed_time_secs = SystemPhase::{{ phase.name.field | upper }}_SECS;
         self.fixed_accumulators.{{ phase.name.field }} += frame_delta_secs;
@@ -719,14 +740,14 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
         self.handle_commands();
 
         {%- for phase in world.phases %}
-        {%- if phase.manual %}
 
+        // from ecs config: phase {{ phase.name.raw }}
+        {%- if phase.manual %}
         // NOTE: The {{ phase.name.raw }} phase is marked manual and will be skipped here.
         //       self.par_apply_system_phase_{{ phase.name.field }}();
         {%- else %}
         {%- if not phase.fixed %}
         {%- if phase.on_request %}
-
         // The {{ phase.name.raw }} phase is conditional.
         if self.phase_flags.is_{{ phase.name.field }}_requested() {
             self.par_apply_system_phase_{{ phase.name.field }}();
@@ -737,7 +758,6 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
         {%- endif %}
         {%- else %}
         {%- if phase.on_request %}
-
         // The {{ phase.name.raw }} phase is conditional.
         if self.phase_flags.is_{{ phase.name.field }}_requested() {
             // Apply fixed-time loop for phase {{ phase.name.raw }}
@@ -749,7 +769,6 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
             }
         }
         {%- else %}
-
         // Apply fixed-time loop for phase {{ phase.name.raw }}
         self.context.fixed_time_secs = SystemPhase::{{ phase.name.field | upper }}_SECS;
         self.fixed_accumulators.{{ phase.name.field }} += frame_delta_secs;
@@ -768,6 +787,7 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
     {%- endif %}
     {%- for phase in world.phases %}
 
+    // from ecs config: phase {{ phase.name.raw }}
     /// Execute system phase `{{ phase.name.raw }}`
     ///
     /// This method executes all systems scheduled for the `{{ phase.name.raw }}` phase in sequential order.
@@ -839,6 +859,7 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
         self.on_end_{{ phase.name.field }}_phase();
     }
 
+    // from ecs config: phase {{ phase.name.raw }}
     /// Execute system phase `{{ phase.name.raw }}` without calling events. See [`apply_system_phase_{{ phase.name.field }}`](Self::apply_system_phase_{{ phase.name.field }}).
     #[inline]
     fn apply_system_phase_{{ phase.name.field }}_without_events(&mut self)
@@ -853,6 +874,7 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
         {%- for group in world.scheduled_systems[phase.name] %}
         {%- set group_number = loop.index %}
         {%- for system in group %}
+        // from ecs config: system {{ system.name.raw }}
         // System group {{ group_number }} of {{ world.scheduled_systems[phase.name] | length }}
         let is_ready = self.systems.{{ system.name.field }}.is_ready(
                {%- if system.needs_context %}
@@ -1106,6 +1128,7 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
     }
     {%- if world.parallel %}
 
+    // from ecs config: phase {{ phase.name.raw }}
     /// Applies the specified system phase with parallel execution of systems.
     ///
     /// This method uses Rayon's parallel scoping to execute systems concurrently within each system
@@ -1158,6 +1181,7 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
 
         // System group {{ group_number }}
         {%- for system in group %}
+        // from ecs config: system {{ system.name.raw }}
         let is_{{ system.name.field }}_ready = self.systems.{{ system.name.field }}.is_ready(
                {%- if system.needs_context %}
                &self.context,
@@ -1211,6 +1235,7 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
             ::sillyecs::rayon::scope(|s| {
                 // TODO: Instead of parallelizing systems (and then have them access archetypes), parallelize archetypes and apply all systems. This should improve data parallelism because it keeps caches hot.
                 {%- for system in group %}
+                // from ecs config: system {{ system.name.raw }}
                 if is_{{ system.name.field }}_ready {
                     s.spawn(|_| {
                         // Preflight
@@ -1395,6 +1420,7 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
         }
         {%- for system in group %}
 
+        // from ecs config: system {{ system.name.raw }}
         // Like the sequential runner: only systems that were ready and began the phase end it.
         if is_{{ system.name.field }}_ready {
             self.systems.{{ system.name.field }}.on_end_phase(
@@ -1449,6 +1475,7 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
     {%- endif %}
     {%- endfor %}
 
+    // from ecs config: world {{ world.name.raw }}
     /// Sends a command.
     ///
     /// Note that commands are picked up before and after simulation phases (not between system runs).
@@ -1626,6 +1653,7 @@ impl core::fmt::Display for DespawnError {
 impl core::error::Error for DespawnError { }
 {%- for world in ecs.worlds %}
 
+// from ecs config: world {{ world.name.raw }}
 {{ lint_allows }}
 impl<E, Q> {{ world.name.type }}<E, Q> {
     /// Frontloads entities provided by their archetype IDs and indexes (e.g., from quadtree results,
@@ -1657,6 +1685,7 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
 
 {%- for archetype in world.archetypes %}
 
+    // from ecs config: archetype {{ archetype.name.raw }}
     /// Frontloads entities provided by their IDs (e.g., from quadtree results).
     /// Returns the count of frontloaded entities.
     #[inline(always)]
@@ -1786,6 +1815,7 @@ pub trait EntityAccessMut: EntityAccess {
 }
 {%- for world in ecs.worlds %}
 
+// from ecs config: world {{ world.name.raw }}
 //noinspection RsSortImplTraitMembers
 {{ lint_allows }}
 impl<E, Q> EntityAccess for {{ world.name.type }}<E, Q> {
@@ -1806,6 +1836,7 @@ impl<E, Q> EntityAccess for {{ world.name.type }}<E, Q> {
 {%- endfor %}
 {%- for world in ecs.worlds %}
 
+// from ecs config: world {{ world.name.raw }}
 //noinspection RsSortImplTraitMembers
 {{ lint_allows }}
 impl<E, Q> EntityAccessMut for {{ world.name.type }}<E, Q> {
@@ -1826,6 +1857,7 @@ impl<E, Q> EntityAccessMut for {{ world.name.type }}<E, Q> {
 {%- endfor %}
 {%- for world in ecs.worlds %}
 
+// from ecs config: world {{ world.name.raw }}
 //noinspection RsSortImplTraitMembers
 {{ lint_allows }}
 impl<E, Q> ComponentAccess for {{ world.name.type }}<E, Q> {
@@ -1842,6 +1874,7 @@ impl<E, Q> ComponentAccess for {{ world.name.type }}<E, Q> {
 {%- endfor %}
 {%- for world in ecs.worlds %}
 
+// from ecs config: world {{ world.name.raw }}
 //noinspection RsSortImplTraitMembers
 {{ lint_allows }}
 impl<E, Q> ComponentAccessMut for {{ world.name.type }}<E, Q> {
@@ -1858,6 +1891,7 @@ impl<E, Q> ComponentAccessMut for {{ world.name.type }}<E, Q> {
 {%- endfor %}
 {%- for world in ecs.worlds %}
 
+// from ecs config: world {{ world.name.raw }}
 //noinspection RsSortImplTraitMembers
 {{ lint_allows }}
 impl EntityAccess for {{ world.name.type }}Archetypes {
@@ -1883,6 +1917,7 @@ impl EntityAccess for {{ world.name.type }}Archetypes {
 {%- endfor %}
 {%- for world in ecs.worlds %}
 
+// from ecs config: world {{ world.name.raw }}
 //noinspection RsSortImplTraitMembers
 {{ lint_allows }}
 impl EntityAccessMut for {{ world.name.type }}Archetypes {
@@ -1908,6 +1943,7 @@ impl EntityAccessMut for {{ world.name.type }}Archetypes {
 {%- endfor %}
 {%- for world in ecs.worlds %}
 
+// from ecs config: world {{ world.name.raw }}
 //noinspection RsSortImplTraitMembers
 {{ lint_allows }}
 impl ComponentAccess for {{ world.name.type }}Archetypes {
@@ -1930,6 +1966,7 @@ impl ComponentAccess for {{ world.name.type }}Archetypes {
 {%- endfor %}
 {%- for world in ecs.worlds %}
 
+// from ecs config: world {{ world.name.raw }}
 //noinspection RsSortImplTraitMembers
 {{ lint_allows }}
 impl ComponentAccessMut for {{ world.name.type }}Archetypes {
@@ -1952,6 +1989,7 @@ impl ComponentAccessMut for {{ world.name.type }}Archetypes {
 {%- endfor %}
 {%- for world in ecs.worlds %}
 
+// from ecs config: world {{ world.name.raw }}
 {{ lint_allows }}
 impl<E, Q, U> WorldUserCommand for {{ world.name.type }}<E, Q>
 where
@@ -1962,6 +2000,7 @@ where
 }
 {%- if not world.user_commands %}
 
+// from ecs config: world {{ world.name.raw }}
 /// The world has no user commands (`user_commands: false`), so there is nothing to handle.
 {{ lint_allows }}
 impl<E, Q> WorldUserCommandHandler for {{ world.name.type }}<E, Q>
@@ -1981,18 +2020,21 @@ where
 pub type EntityIdIter<'a> = ::sillyecs::FlattenCopySlices<'a, ::sillyecs::EntityId>;
 {%- for component in ecs.components %}
 
+// from ecs config: component {{ component.name.raw }}
 /// An iterator over all [`{{ component.name.raw }}`]({{ component.name.type }}) components, regardless of archetype.
 #[allow(dead_code)]
 // TODO: Simplify to ::core::slice::Iter<> if only one archetype has this component.
 {{ lint_allows }}
 pub type {{ component.name.raw }}ComponentIter<'a> = ::sillyecs::FlattenSlices<'a, {{ component.name.type }}>;
 
+// from ecs config: component {{ component.name.raw }}
 /// A mutable iterator over all [`{{ component.name.raw }}`]({{ component.name.type }}) components, regardless of archetype.
 #[allow(dead_code)]
 // TODO: Simplify to ::core::slice::IterMut<> if only one archetype has this component.
 {{ lint_allows }}
 pub type {{ component.name.raw }}ComponentIterMut<'a> = ::sillyecs::FlattenSlicesMut<'a, {{ component.name.type }}>;
 
+// from ecs config: component {{ component.name.raw }}
 /// A trait for types allowing to iterate all [`{{ component.name.raw }}`]({{ component.name.type }}) components, regardless of archetype.
 #[allow(dead_code)]
 {{ lint_allows }}
@@ -2003,6 +2045,7 @@ pub trait Iter{{ component.name.raw }}Components<'a> {
     fn iter_{{ component.name.fields }}(&'a self) -> Self::Iterator;
 }
 
+// from ecs config: component {{ component.name.raw }}
 /// A trait for types allowing to iterate the [`EntityId`](::sillyecs::EntityId) values
 /// of all [`{{ component.name.raw }}`]({{ component.name.type }}) components, regardless of archetype.
 #[allow(dead_code)]
@@ -2014,6 +2057,7 @@ pub trait Iter{{ component.name.raw }}Entities<'a> {
     fn iter_{{ component.name.field }}_entities(&'a self) -> Self::Iterator;
 }
 
+// from ecs config: component {{ component.name.raw }}
 /// A trait for types allowing to iterate all [`{{ component.name.raw }}`]({{ component.name.type }}) components, regardless of archetype.
 #[allow(dead_code)]
 {{ lint_allows }}
@@ -2027,6 +2071,7 @@ pub trait IterMut{{ component.name.raw }}Components<'a> {
 {%- for world in ecs.worlds %}
 {%- for component in world.components %}
 
+// from ecs config: world {{ world.name.raw }} (component {{ component.raw }})
 #[allow(dead_code)]
 {{ lint_allows }}
 impl<'a, E, Q> Iter{{ component.raw }}Components<'a> for {{ world.name.type }}<E, Q>
@@ -2050,6 +2095,7 @@ impl<'a, E, Q> Iter{{ component.raw }}Components<'a> for {{ world.name.type }}<E
     }
 }
 
+// from ecs config: world {{ world.name.raw }} (component {{ component.raw }})
 #[allow(dead_code)]
 {{ lint_allows }}
 impl<'a, E, Q> Iter{{ component.raw }}Entities<'a> for {{ world.name.type }}<E, Q>
@@ -2071,6 +2117,7 @@ impl<'a, E, Q> Iter{{ component.raw }}Entities<'a> for {{ world.name.type }}<E, 
     }
 }
 
+// from ecs config: world {{ world.name.raw }} (component {{ component.raw }})
 #[allow(dead_code)]
 {{ lint_allows }}
 impl<'a, E, Q> IterMut{{ component.raw }}Components<'a> for {{ world.name.type }}<E, Q>
@@ -2097,6 +2144,7 @@ impl<'a, E, Q> IterMut{{ component.raw }}Components<'a> for {{ world.name.type }
 {%- endfor %}
 {%- for view in ecs.views %}
 
+// from ecs config: view {{ view.name.raw }}
 /// A read-only view of an entity exposing a fixed subset of its components.
 ///
 {%- if view.description %}
@@ -2117,6 +2165,7 @@ pub struct {{ view.name.type }}<'archetype> {
     {%- endfor %}
 }
 
+// from ecs config: view {{ view.name.raw }}
 /// A mutable view of an entity exposing a fixed subset of its components.
 ///
 {%- if view.description %}
@@ -2174,11 +2223,13 @@ pub trait ViewAccessMut: ViewAccess {
 {%- for world in ecs.worlds %}
 {%- if (world.views | length) > 0 %}
 
+// from ecs config: world {{ world.name.raw }}
 //noinspection RsSortImplTraitMembers
 {{ lint_allows }}
 impl ViewAccess for {{ world.name.type }}Archetypes {
     {%- for view in world.views %}
 
+    // from ecs config: view {{ view.name.raw }}
     /// Looks up the [`{{ view.name.type }}`] for an entity in this world.
     ///
     /// Resolves to the entity's archetype through a single entity-location
@@ -2221,11 +2272,13 @@ impl ViewAccess for {{ world.name.type }}Archetypes {
     {%- endfor %}
 }
 
+// from ecs config: world {{ world.name.raw }}
 //noinspection RsSortImplTraitMembers
 {{ lint_allows }}
 impl ViewAccessMut for {{ world.name.type }}Archetypes {
     {%- for view in world.views %}
 
+    // from ecs config: view {{ view.name.raw }}
     /// Mutably looks up the [`{{ view.name.type }}Mut`] for an entity in this world.
     #[allow(dead_code)]
     fn get_{{ view.name.field }}_view_mut(&mut self, entity_id: ::sillyecs::EntityId) -> Option<{{ view.name.type }}Mut<'_>> {
@@ -2261,6 +2314,7 @@ impl ViewAccessMut for {{ world.name.type }}Archetypes {
     {%- endfor %}
 }
 
+// from ecs config: world {{ world.name.raw }}
 //noinspection RsSortImplTraitMembers
 {{ lint_allows }}
 impl<E, Q> ViewAccess for {{ world.name.type }}<E, Q> {
@@ -2275,6 +2329,7 @@ impl<E, Q> ViewAccess for {{ world.name.type }}<E, Q> {
     {%- endfor %}
 }
 
+// from ecs config: world {{ world.name.raw }}
 //noinspection RsSortImplTraitMembers
 {{ lint_allows }}
 impl<E, Q> ViewAccessMut for {{ world.name.type }}<E, Q> {

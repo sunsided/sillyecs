@@ -112,7 +112,9 @@ pub trait Component: 'static + Send + Sync {
 }
 
 {%- for component in ecs.components %}
-{% if component.description %}
+
+// from ecs config: component {{ component.name.raw }}
+{%- if component.description %}
 /// {{ component.description }}
 {%- else %}
 /// A `{{ component.name.raw }}` component.
@@ -137,6 +139,7 @@ pub trait Component: 'static + Send + Sync {
 {{ lint_allows }}
 pub struct {{ component.name.type }}({{ ecs.paths.components }}{{ component.name.raw }}Data);
 
+// from ecs config: component {{ component.name.raw }}
 #[allow(dead_code)]
 {{ lint_allows }}
 impl {{ component.name.type }} {
@@ -146,12 +149,14 @@ impl {{ component.name.type }} {
     }
 }
 
+// from ecs config: component {{ component.name.raw }}
 #[automatically_derived]
 {{ lint_allows }}
 impl Component for {{ component.name.type }} {
     const ID: ComponentId = ComponentId::{{ component.name.raw }};
 }
 
+// from ecs config: component {{ component.name.raw }}
 {{ lint_allows }}
 impl PartialEq<ComponentId> for {{ component.name.type }} {
     fn eq(&self, other: &ComponentId) -> bool {
@@ -159,6 +164,7 @@ impl PartialEq<ComponentId> for {{ component.name.type }} {
     }
 }
 
+// from ecs config: component {{ component.name.raw }}
 #[automatically_derived]
 {{ lint_allows }}
 impl From<{{ ecs.paths.components }}{{ component.name.raw }}Data> for {{ component.name.type }} {
@@ -167,6 +173,7 @@ impl From<{{ ecs.paths.components }}{{ component.name.raw }}Data> for {{ compone
     }
 }
 
+// from ecs config: component {{ component.name.raw }}
 #[automatically_derived]
 {{ lint_allows }}
 impl core::ops::Deref for {{ component.name.type }} {
@@ -177,6 +184,7 @@ impl core::ops::Deref for {{ component.name.type }} {
     }
 }
 
+// from ecs config: component {{ component.name.raw }}
 #[automatically_derived]
 {{ lint_allows }}
 impl core::ops::DerefMut for {{ component.name.type }} {
@@ -185,6 +193,7 @@ impl core::ops::DerefMut for {{ component.name.type }} {
     }
 }
 
+// from ecs config: component {{ component.name.raw }}
 #[automatically_derived]
 {{ lint_allows }}
 impl core::convert::AsRef<{{ ecs.paths.components }}{{ component.name.raw }}Data> for {{ component.name.type }} {
@@ -193,6 +202,7 @@ impl core::convert::AsRef<{{ ecs.paths.components }}{{ component.name.raw }}Data
     }
 }
 
+// from ecs config: component {{ component.name.raw }}
 #[automatically_derived]
 {{ lint_allows }}
 impl core::convert::AsMut<{{ ecs.paths.components }}{{ component.name.raw }}Data> for {{ component.name.type }} {
@@ -201,6 +211,7 @@ impl core::convert::AsMut<{{ ecs.paths.components }}{{ component.name.raw }}Data
     }
 }
 
+// from ecs config: component {{ component.name.raw }}
 #[automatically_derived]
 {{ lint_allows }}
 impl core::borrow::Borrow<{{ ecs.paths.components }}{{ component.name.raw }}Data> for {{ component.name.type }} {
@@ -209,6 +220,7 @@ impl core::borrow::Borrow<{{ ecs.paths.components }}{{ component.name.raw }}Data
     }
 }
 
+// from ecs config: component {{ component.name.raw }}
 #[automatically_derived]
 {{ lint_allows }}
 impl core::borrow::BorrowMut<{{ ecs.paths.components }}{{ component.name.raw }}Data> for {{ component.name.type }} {

@@ -213,7 +213,9 @@ pub trait EntityData {
 }
 
 {%- for archetype in ecs.archetypes %}
-{% if archetype.description %}
+
+// from ecs config: archetype {{ archetype.name.raw }}
+{%- if archetype.description %}
 /// {{ archetype.description }}
 {%- else %}
 /// An archetype grouping entities with identical components.
@@ -227,10 +229,12 @@ pub struct {{ archetype.name.type }} {
     {%- endfor %}
 }
 
+// from ecs config: archetype {{ archetype.name.raw }}
 /// An entity of the [`{{ archetype.name.type }}`].
 {{ lint_allows }}
 pub type {{ archetype.name.raw }}Entity = EntityWithIdAndData<{{ archetype.name.raw }}EntityComponents>;
 
+// from ecs config: archetype {{ archetype.name.raw }}
 /// The data of an entity of the [`{{ archetype.name.type }}`].
 #[derive(Debug, Clone)]
 #[allow(dead_code)]
@@ -241,6 +245,7 @@ pub struct {{ archetype.name.raw }}EntityData {
     {%- endfor %}
 }
 
+// from ecs config: archetype {{ archetype.name.raw }}
 /// An entity of the [`{{ archetype.name.type }}`].
 #[derive(Debug, Clone)]
 #[allow(dead_code)]
@@ -251,6 +256,7 @@ pub struct {{ archetype.name.raw }}EntityComponents {
     {%- endfor %}
 }
 
+// from ecs config: archetype {{ archetype.name.raw }}
 {{ lint_allows }}
 impl From<{{ archetype.name.raw }}EntityData> for {{ archetype.name.raw }}EntityComponents {
     fn from(value: {{ archetype.name.raw }}EntityData) -> Self {
@@ -262,16 +268,19 @@ impl From<{{ archetype.name.raw }}EntityData> for {{ archetype.name.raw }}Entity
     }
 }
 
+// from ecs config: archetype {{ archetype.name.raw }}
 {{ lint_allows }}
 impl EntityData for {{ archetype.name.raw }}EntityData {
     const ARCHETYPE_ID: ArchetypeId = {{archetype.name.type}}::ID;
 }
 
+// from ecs config: archetype {{ archetype.name.raw }}
 {{ lint_allows }}
 impl EntityData for {{ archetype.name.raw }}EntityComponents {
     const ARCHETYPE_ID: ArchetypeId = {{archetype.name.type}}::ID;
 }
 
+// from ecs config: archetype {{ archetype.name.raw }}
 /// A reference to an entity of the [`{{ archetype.name.type }}`].
 #[derive(Debug, Clone)]
 #[allow(dead_code)]
@@ -283,6 +292,7 @@ pub struct {{ archetype.name.raw }}EntityRef<'archetype> {
     {%- endfor %}
 }
 
+// from ecs config: archetype {{ archetype.name.raw }}
 /// A mutable reference to an entity of the [`{{ archetype.name.type }}`].
 #[derive(Debug)]
 #[allow(dead_code)]
@@ -294,6 +304,7 @@ pub struct {{ archetype.name.raw }}EntityMut<'archetype> {
     {%- endfor %}
 }
 
+// from ecs config: archetype {{ archetype.name.raw }}
 /// An iterator for entities in the [`{{ archetype.name.type }}`].
 {{ lint_allows }}
 pub struct {{ archetype.name.raw }}EntityIterator<'archetype> {
@@ -302,6 +313,7 @@ pub struct {{ archetype.name.raw }}EntityIterator<'archetype> {
     length: usize,
 }
 
+// from ecs config: archetype {{ archetype.name.raw }}
 {{ lint_allows }}
 impl<'archetype> {{ archetype.name.raw }}EntityIterator<'archetype> {
     fn new(archetype: &'archetype {{ archetype.name.type }}) -> Self {
@@ -313,6 +325,7 @@ impl<'archetype> {{ archetype.name.raw }}EntityIterator<'archetype> {
     }
 }
 
+// from ecs config: archetype {{ archetype.name.raw }}
 {{ lint_allows }}
 impl<'archetype> Iterator for {{ archetype.name.raw }}EntityIterator<'archetype> {
     type Item = {{ archetype.name.raw }}EntityRef<'archetype>;
@@ -339,6 +352,7 @@ impl<'archetype> Iterator for {{ archetype.name.raw }}EntityIterator<'archetype>
     }
 }
 
+// from ecs config: archetype {{ archetype.name.raw }}
 {{ lint_allows }}
 impl {{ archetype.name.type }} {
     /// Iterates all entities in this archetype.
@@ -479,6 +493,7 @@ impl {{ archetype.name.type }} {
 }
 {%- for component_name in archetype.components %}
 
+// from ecs config: archetype {{ archetype.name.raw }} (component {{ component_name.raw }})
 #[allow(dead_code)]
 {{ lint_allows }}
 impl HasComponent<{{ component_name.type }}> for {{ archetype.name.raw }}Entity {
@@ -493,6 +508,7 @@ impl HasComponent<{{ component_name.type }}> for {{ archetype.name.raw }}Entity 
     }
 }
 
+// from ecs config: archetype {{ archetype.name.raw }} (component {{ component_name.raw }})
 #[allow(dead_code)]
 {{ lint_allows }}
 impl HasComponent<{{ component_name.type }}> for {{ archetype.name.raw }}EntityComponents {
@@ -508,6 +524,7 @@ impl HasComponent<{{ component_name.type }}> for {{ archetype.name.raw }}EntityC
 }
 {%- endfor %}
 {%- if not archetype.singleton %}
+// from ecs config: archetype {{ archetype.name.raw }}
 {{ lint_allows }}
 impl {{ archetype.name.raw }}EntityData {
     /// Spawn this entity into the given world.
@@ -521,6 +538,7 @@ impl {{ archetype.name.raw }}EntityData {
     }
 }
 
+// from ecs config: archetype {{ archetype.name.raw }}
 {{ lint_allows }}
 impl {{ archetype.name.raw }}EntityComponents {
     /// Spawn this entity into the given world.
@@ -535,6 +553,7 @@ impl {{ archetype.name.raw }}EntityComponents {
 }
 {%- endif %}
 
+// from ecs config: archetype {{ archetype.name.raw }}
 {{ lint_allows }}
 impl core::ops::Deref for {{ archetype.name.raw }}Entity {
     type Target = {{ archetype.name.raw }}EntityComponents;
@@ -544,6 +563,7 @@ impl core::ops::Deref for {{ archetype.name.raw }}Entity {
     }
 }
 
+// from ecs config: archetype {{ archetype.name.raw }}
 {{ lint_allows }}
 impl core::ops::DerefMut for {{ archetype.name.raw }}Entity {
     fn deref_mut(&mut self) -> &mut Self::Target {
@@ -551,6 +571,7 @@ impl core::ops::DerefMut for {{ archetype.name.raw }}Entity {
     }
 }
 
+// from ecs config: archetype {{ archetype.name.raw }}
 #[allow(dead_code)]
 {{ lint_allows }}
 impl {{ archetype.name.type }} {
@@ -667,6 +688,7 @@ impl {{ archetype.name.type }} {
 }
 
 {% for component_name in archetype.components %}
+// from ecs config: archetype {{ archetype.name.raw }} (component {{ component_name.raw }})
 #[automatically_derived]
 {{ lint_allows }}
 impl HasComponents<{{ component_name.type }}> for {{ archetype.name.type }} {
@@ -682,6 +704,7 @@ impl HasComponents<{{ component_name.type }}> for {{ archetype.name.type }} {
 }
 {% endfor %}
 
+// from ecs config: archetype {{ archetype.name.raw }}
 #[automatically_derived]
 #[allow(dead_code)]
 {{ lint_allows }}
@@ -697,6 +720,7 @@ impl Archetype for {{ archetype.name.type }} {
     }
 }
 
+// from ecs config: archetype {{ archetype.name.raw }}
 {{ lint_allows }}
 impl PartialEq<ArchetypeId> for {{ archetype.name.type }} {
     fn eq(&self, other: &ArchetypeId) -> bool {
@@ -726,6 +750,7 @@ pub trait GetEntityRef {
 }
 {%- for archetype in ecs.archetypes %}
 
+// from ecs config: archetype {{ archetype.name.raw }}
 {{ lint_allows }}
 impl core::ops::Index<usize> for {{ archetype.name.type }} {
     type Output = ::sillyecs::EntityId;
@@ -915,6 +940,7 @@ pub trait FrontloadEntitiesScan:
 }
 {%- for archetype in ecs.archetypes %}
 
+// from ecs config: archetype {{ archetype.name.raw }}
 {{ lint_allows }}
 impl GetEntityRef for {{ archetype.name.type }} {
     type EntityRef<'archetype> = {{ archetype.name.raw }}EntityRef<'archetype>;
@@ -941,6 +967,7 @@ impl GetEntityRef for {{ archetype.name.type }} {
 {%- endfor %}
 {%- for archetype in ecs.archetypes %}
 
+// from ecs config: archetype {{ archetype.name.raw }}
 {{ lint_allows }}
 impl FrontloadEntities for {{ archetype.name.type }} {
     #[inline(always)]
@@ -953,6 +980,7 @@ impl FrontloadEntities for {{ archetype.name.type }} {
     }
 }
 
+// from ecs config: archetype {{ archetype.name.raw }}
 {{ lint_allows }}
 impl FrontloadEntitiesScan for {{ archetype.name.type }} { }
 {%- endfor %}
