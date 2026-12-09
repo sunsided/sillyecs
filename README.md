@@ -298,6 +298,9 @@ and reach their data through `Deref`/`DerefMut`.
 The generated items carry their own lint allows, so the files compile without warnings under strict
 lint settings (`unsafe_code`, `unused_qualifications`, `clippy::pedantic`, ...) and need no allow
 list on the surrounding module. The compiler will tell you which traits and functions to implement.
+To trace an error in the generated code back to your configuration, look for the nearest
+`// from ecs config: <kind> <name>` comment above it (e.g. `archetype Player`): every item
+generated for a component, archetype, system, phase, state, view or world starts with one.
 
 ### NOVA Configuration
 
