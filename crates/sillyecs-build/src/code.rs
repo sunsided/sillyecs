@@ -64,6 +64,7 @@ impl EcsCode {
     {
         let mut ecs: Ecs = serde_yaml::from_reader(reader)?;
         ecs.ensure_state_consistency()?;
+        ecs.ensure_unique_phase_names()?;
         ecs.ensure_component_consistency()?;
         ecs.ensure_distinct_archetype_components()?;
         ecs.ensure_system_consistency()?;

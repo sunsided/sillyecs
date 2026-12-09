@@ -142,6 +142,15 @@ pub enum EcsError {
     DuplicateArchetype(String, String),
     #[error("System '{0}' is defined more than once.")]
     DuplicateSystem(String),
+    /// Phase `{0}` is declared more than once. Phase names become enum variants, constants and
+    /// method names in the generated code, so a duplicate would only surface later as a
+    /// confusing compile error.
+    #[error("Phase '{0}' is defined more than once.")]
+    DuplicatePhase(String),
+    /// World `{0}` is declared more than once. World names become generated type names, so a
+    /// duplicate would only surface later as a confusing compile error.
+    #[error("World '{0}' is defined more than once.")]
+    DuplicateWorld(String),
     #[error("Failed to process template: {0}")]
     TemplateError(#[from] minijinja::Error),
     #[error("System {0} requires components not covered by any archetype.")]
@@ -243,6 +252,25 @@ impl Ecs {
     }
 
     /// Ensure that all components used by archetypes are defined in the components vector of the ECS.
+    /// Ensures that every phase name is declared only once.
+    ///
+    /// Runs before [`Ecs::ensure_system_consistency`], so a duplicate phase is reported as such
+    /// rather than through a downstream error.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`EcsError::DuplicatePhase`] for the first phase whose name was already declared.
+    pub(crate) fn ensure_unique_phase_names(&self) -> Result<(), EcsError> {
+        let mut seen_names = HashSet::new();
+        for phase in &self.phases {
+            if !seen_names.insert(&phase.name) {
+                return Err(EcsError::DuplicatePhase(phase.name.type_name_raw.clone()));
+            }
+        }
+
+        Ok(())
+    }
+
     pub(crate) fn ensure_component_consistency(&self) -> Result<(), EcsError> {
         let mut defined_components = HashSet::new();
         for component in &self.components {
@@ -363,6 +391,13 @@ impl Ecs {
     }
 
     pub(crate) fn ensure_world_consistency(&mut self) -> Result<(), EcsError> {
+        let mut seen_names = HashSet::new();
+        for world in &self.worlds {
+            if !seen_names.insert(&world.name) {
+                return Err(EcsError::DuplicateWorld(world.name.type_name_raw.clone()));
+            }
+        }
+
         for world in &mut self.worlds {
             if world.archetypes_refs.is_empty() {
                 return Err(EcsError::WorldWithoutArchetypes(
