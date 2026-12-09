@@ -68,7 +68,7 @@ application's help.
 _Avoid_: unit system, data-less system
 
 **Input**:
-A component a system reads.
+A component a system reads in the entities it iterates.
 _Avoid_: dependency, read
 
 **Output**:
@@ -78,6 +78,11 @@ _Avoid_: result, write
 **Lookup**:
 A system's access to components of entities other than the one it is processing, by entity ID.
 _Avoid_: random access, query
+
+**Cross-archetype read**:
+A system's read-only access to whole component columns of an archetype, declared under `reads`
+and handed to the system while it iterates its own archetypes.
+_Avoid_: snapshot, query, view
 
 **State**:
 Application-owned data that lives outside any entity and that systems and phases may read or

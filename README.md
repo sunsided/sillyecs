@@ -45,7 +45,7 @@ into your project.
   its reader runs first and sees the previous tick's data, and the build emits a
   `cargo:warning`. Two writers of the same
   resource run in alphabetical name order. Systems with `lookup` count as reading every
-  component. Within-group order is also sorted by name, so scheduling is independent of the order
+  component; `reads` entries count as reads of the components they list. Within-group order is also sorted by name, so scheduling is independent of the order
   in which systems appear in YAML; only renaming a system affects it. Contradictory `run_after`
   edges (a cycle) and cross-phase `run_after` edges are rejected at build time, the former with
   the full offending path.
@@ -312,6 +312,64 @@ let world = MainWorld::new(&SystemFactory, states, queue);
 ```
 
 If every system of a world is stateless, any value works as the factory, e.g. `MainWorld::new(&(), states, queue)`.
+
+### Cross-Archetype Reads
+
+A system iterates every archetype holding all of its `inputs` and `outputs`. To also see the
+components of *another* archetype while doing so, list them under `reads`:
+
+```yaml
+systems:
+  - name: Traffic
+    phase: FixedUpdate
+    inputs: [Speed, CarModel]
+    outputs: [TrackPosition]
+    reads:
+      - archetype: Player
+        components: [TrackPosition, Speed, Driver]
+```
+
+Each entry becomes a struct of read-only column slices, named after the system and the archetype,
+which `apply_many` and `apply_single` receive as `<archetype>_reads`, after the outputs:
+
+```rust
+// Generated:
+pub struct TrafficPlayerReads<'a> {
+    pub track_positions: &'a [TrackPositionComponent],
+    pub speeds: &'a [SpeedComponent],
+    pub drivers: &'a [DriverComponent],
+}
+
+impl ApplyTrafficSystem for TrafficSystem {
+    type Error = Infallible;
+
+    fn apply_many(
+        &mut self,
+        speeds: &[SpeedComponent],
+        car_models: &[CarModelComponent],
+        track_positions: &mut [TrackPositionComponent],
+        player_reads: TrafficPlayerReads<'_>,
+    ) {
+        // Index `i` of every slice in `player_reads` is the same player entity.
+        let player = player_reads.track_positions.first();
+        // ...
+    }
+}
+```
+
+The slices hold the archetype's state at the time the system runs, not a copy from an earlier
+step, and they are empty if the world does not contain the archetype. `preflight` and
+`postflight` don't receive them; use `lookup` there.
+
+For scheduling, a `reads` entry counts as a read of the listed components, exactly like `inputs`:
+the system runs after their writers and never shares a parallel group with them. Unlike `lookup`,
+it does not count as a read of every component.
+
+The build rejects an entry that names an unknown archetype, lists no components, lists a
+component the archetype doesn't hold, or repeats an archetype or component. It also rejects reading
+one of the system's `outputs` from an archetype the system iterates, since that column is already
+borrowed mutably; use the `outputs` slice instead. Reading the `inputs` or other columns of an
+iterated archetype is allowed.
 
 ### Archetype Component Views
 
