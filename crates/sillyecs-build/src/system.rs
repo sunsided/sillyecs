@@ -64,6 +64,10 @@ pub struct System {
     /// `*SystemData` struct and a blanket `CreateSystem` impl, so no user factory needs to cover them.
     #[serde(default)]
     pub stateless: bool,
+    /// Whether the system's hooks can fail. Fallible systems declare an `Error` type and their
+    /// `on_begin_phase`/`on_end_phase` hooks return `Result`; infallible ones return `()`.
+    #[serde(default = "System::default_fallible")]
+    pub fallible: bool,
     /// The phase in which to run the system.
     pub phase: SystemPhaseRef,
     /// The optional input components to the system.
@@ -160,6 +164,11 @@ fn set_default_state(state: &mut Option<AccessType>, default: AccessType) {
 }
 
 impl System {
+    /// The default of [`System::fallible`]: systems are fallible unless they opt out.
+    const fn default_fallible() -> bool {
+        true
+    }
+
     pub(crate) fn finish_dependencies(&mut self) {
         self.dependencies.clear();
 

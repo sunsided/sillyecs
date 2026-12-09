@@ -135,12 +135,11 @@ impl ApplyHealSystem for HealSystem {
     type Error = Infallible;
 }
 
-impl ApplyDrawSystem for DrawSystem {
-    type Error = Infallible;
-}
+// `Draw` and `Spin` are `fallible: false`: no `Error` type, and their hooks return `()`.
+impl ApplyDrawSystem for DrawSystem {}
 
 impl ApplySpinSystem for SpinSystem {
-    type Error = Infallible;
+    fn on_begin_phase(&mut self) {}
 }
 
 impl ApplyTintSystem for TintSystem {

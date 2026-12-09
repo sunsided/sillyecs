@@ -15,6 +15,8 @@
 #     the stateful systems (issue #64)
 #   - a large component (`Mesh`), so the generated enums holding entities by value have variants
 #     of very different sizes; they must not trip `clippy::large_enum_variant` (issue #76)
+#   - infallible systems (`fallible: false`) without an `Error` type, one stateless (`Spin`)
+#     and one stateful (`Draw`), in both the sequential and the parallel runners (issue #80)
 
 allow_unsafe: false
 
@@ -74,6 +76,7 @@ systems:
   - name: Spin
     phase: FixedUpdate
     stateless: true
+    fallible: false
     outputs: [Sprite]
 
   - name: Heal
@@ -85,6 +88,7 @@ systems:
 
   - name: Draw
     phase: Render
+    fallible: false
     entities: true
     inputs: [Position, Sprite]
     states:
