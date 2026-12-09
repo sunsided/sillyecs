@@ -2,7 +2,7 @@ use crate::archetype::{Archetype, ArchetypeId};
 use crate::component::{Component, ComponentId};
 use crate::paths::TypePaths;
 use crate::state::State;
-use crate::system::{FixedTiming, System, SystemId, SystemPhase};
+use crate::system::{FixedTiming, System, SystemId, SystemPhase, SystemRead};
 use crate::view::View;
 use crate::world::{World, WorldId};
 use serde::{Deserialize, Serialize};
@@ -223,6 +223,36 @@ pub enum EcsError {
     NoMatchingArchetypeForView(String),
     #[error("View '{0}' has no components.")]
     ViewWithoutComponents(String),
+    #[error("System {system} reads from undefined archetype '{archetype}'.")]
+    MissingArchetypeInSystemReads { system: String, archetype: String },
+    #[error("System {system} lists archetype '{archetype}' in `reads` more than once.")]
+    DuplicateArchetypeInSystemReads { system: String, archetype: String },
+    #[error("System {system} reads no components from archetype '{archetype}'.")]
+    SystemReadsWithoutComponents { system: String, archetype: String },
+    #[error(
+        "System {system} reads component '{component}' from archetype '{archetype}', which has no such component."
+    )]
+    MissingComponentInSystemReads {
+        system: String,
+        archetype: String,
+        component: String,
+    },
+    #[error(
+        "System {system} reads component '{component}' from archetype '{archetype}' more than once."
+    )]
+    DuplicateComponentInSystemReads {
+        system: String,
+        archetype: String,
+        component: String,
+    },
+    #[error(
+        "System {system} reads component '{component}' from archetype '{archetype}', which it iterates and writes '{component}' in. A column cannot be borrowed shared and mutably at once; use the `outputs` slice instead."
+    )]
+    AliasingSystemRead {
+        system: String,
+        archetype: String,
+        component: String,
+    },
     #[error(
         "Invalid type path for `paths.{key}`: '{path}'. Expected a Rust path such as `{example}`."
     )]
@@ -519,6 +549,8 @@ impl Ecs {
                 }
             }
 
+            self.ensure_system_reads(system)?;
+
             if !self.phases.iter().any(|phase| phase.name.eq(&system.phase)) {
                 return Err(EcsError::MissingPhase(
                     system.phase.type_name_raw.clone(),
@@ -538,6 +570,97 @@ impl Ecs {
                 ));
             }
         }
+        Ok(())
+    }
+
+    /// Validates the `reads` entries of `system`.
+    ///
+    /// Each entry must name a defined archetype at most once, list at least one component, and
+    /// list only components of that archetype, each at most once. A read component must not be
+    /// an output of the system when the system also iterates the read archetype: the generated
+    /// runner would borrow that column shared (for the read) and mutably (for the output).
+    /// Reading an iterated archetype's `inputs` or untouched columns is fine; those are only
+    /// borrowed shared, or not at all.
+    fn ensure_system_reads(&self, system: &System) -> Result<(), EcsError> {
+        let mut seen_archetypes = HashSet::new();
+        for read in &system.reads {
+            let names = || {
+                (
+                    system.name.type_name_raw.clone(),
+                    read.archetype.type_name_raw.clone(),
+                )
+            };
+            let Some(archetype) = self.archetypes.iter().find(|a| a.name == read.archetype) else {
+                let (system, archetype) = names();
+                return Err(EcsError::MissingArchetypeInSystemReads { system, archetype });
+            };
+
+            if !seen_archetypes.insert(&read.archetype) {
+                let (system, archetype) = names();
+                return Err(EcsError::DuplicateArchetypeInSystemReads { system, archetype });
+            }
+
+            if read.components.is_empty() {
+                let (system, archetype) = names();
+                return Err(EcsError::SystemReadsWithoutComponents { system, archetype });
+            }
+
+            Self::ensure_read_components(system, read, archetype)?;
+        }
+
+        Ok(())
+    }
+
+    /// Validates the components of one `reads` entry of `system` against the read `archetype`.
+    /// See [`Self::ensure_system_reads`].
+    fn ensure_read_components(
+        system: &System,
+        read: &SystemRead,
+        archetype: &Archetype,
+    ) -> Result<(), EcsError> {
+        let iterated = system
+            .inputs
+            .iter()
+            .chain(&system.outputs)
+            .all(|component| archetype.components.contains(component));
+
+        let mut seen = HashSet::new();
+        for component in &read.components {
+            let names = || {
+                (
+                    system.name.type_name_raw.clone(),
+                    read.archetype.type_name_raw.clone(),
+                    component.type_name_raw.clone(),
+                )
+            };
+            if !archetype.components.contains(component) {
+                let (system, archetype, component) = names();
+                return Err(EcsError::MissingComponentInSystemReads {
+                    system,
+                    archetype,
+                    component,
+                });
+            }
+
+            if !seen.insert(component) {
+                let (system, archetype, component) = names();
+                return Err(EcsError::DuplicateComponentInSystemReads {
+                    system,
+                    archetype,
+                    component,
+                });
+            }
+
+            if iterated && system.outputs.contains(component) {
+                let (system, archetype, component) = names();
+                return Err(EcsError::AliasingSystemRead {
+                    system,
+                    archetype,
+                    component,
+                });
+            }
+        }
+
         Ok(())
     }
 }

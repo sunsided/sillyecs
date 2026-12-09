@@ -54,6 +54,10 @@ pub struct System {
     /// Whether the system requires access to components of other entities, and which ones.
     #[serde(default)]
     pub lookup: Vec<ComponentRef>,
+    /// Columns of other archetypes the system reads while iterating its own, one entry per
+    /// archetype. They are handed to `apply_many` and `apply_single` as read-only slices.
+    #[serde(default)]
+    pub reads: Vec<SystemRead>,
     /// Whether the system uses a preflight phase.
     #[serde(default)]
     pub preflight: bool,
@@ -129,6 +133,16 @@ pub struct StateUse {
     pub end_phase: Option<AccessType>,
 }
 
+/// A `reads` entry: read-only access to some component columns of one archetype.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SystemRead {
+    /// The archetype whose columns are read.
+    pub archetype: ArchetypeRef,
+    /// The components of [`Self::archetype`] that are read. Never empty after validation.
+    pub components: Vec<ComponentRef>,
+}
+
 impl AccessType {
     pub const fn is_write(&self) -> bool {
         matches!(self, Self::Write)
@@ -185,6 +199,19 @@ impl System {
                 resource: Resource::Component(output.clone()),
                 access: Access::Write,
             }));
+
+        // `reads` are component reads like `inputs`. The scheduler does not model archetypes, so
+        // a read of X orders the system against every writer of X, in any archetype.
+        self.dependencies
+            .extend(
+                self.reads
+                    .iter()
+                    .flat_map(|read| &read.components)
+                    .map(|component| Dependency {
+                        resource: Resource::Component(component.clone()),
+                        access: Access::Read,
+                    }),
+            );
 
         // Add frame context and state to dependencies
         if self.context {

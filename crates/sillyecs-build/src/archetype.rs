@@ -87,7 +87,7 @@ pub struct ArchetypeId(pub(crate) u64);
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
 #[serde(transparent)]
-pub struct ArchetypeName(Name);
+pub struct ArchetypeName(pub(crate) Name);
 
 impl Deref for ArchetypeName {
     type Target = Name;
