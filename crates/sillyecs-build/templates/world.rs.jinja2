@@ -804,7 +804,12 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
                    {%- endif %}
                {%- endfor %}
            );
-        if is_ready && self.systems.{{ system.name.field }}.on_begin_phase(
+        {%- if system.fallible %}
+        let is_ready = is_ready && self.systems.{{ system.name.field }}.on_begin_phase(
+        {%- else %}
+        if is_ready {
+            self.systems.{{ system.name.field }}.on_begin_phase(
+        {%- endif %}
                 {%- if system.needs_context %}
                 &self.context,
                 {%- endif %}
@@ -821,9 +826,14 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
                     {%- endif %}
                 {%- endfor %}
             )
+            {%- if system.fallible %}
             .inspect_err(|error| ::sillyecs::tracing::error!(?error, "{{ system.name.type }}::on_begin_phase returned an error"))
-            .is_ok()
-        {
+            .is_ok();
+            {%- else %};
+        }
+            {%- endif %}
+
+        if is_ready {
             // Preflight
             {
                 {%- if system.preflight %}
@@ -982,9 +992,9 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
                         todo!("Invalid state use in ECS construction"),
                     {%- endif %}
                 {%- endfor %}
-            )
+            ){% if system.fallible %}
             .inspect_err(|error| ::sillyecs::tracing::error!(?error, "{{ system.name.type }}::on_end_phase returned an error"))
-            .ok();
+            .ok(){% endif %};
         }
         {%- endfor %}
         {%- endfor %}
@@ -1063,8 +1073,13 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
                    {%- endif %}
                {%- endfor %}
            );
+        {%- if system.fallible %}
         let is_{{ system.name.field }}_ready = is_{{ system.name.field }}_ready &
             self.systems.{{ system.name.field }}.on_begin_phase(
+        {%- else %}
+        if is_{{ system.name.field }}_ready {
+            self.systems.{{ system.name.field }}.on_begin_phase(
+        {%- endif %}
                 {%- if system.needs_context %}
                 &self.context,
                 {%- endif %}
@@ -1081,8 +1096,12 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
                     {%- endif %}
                 {%- endfor %}
             )
+            {%- if system.fallible %}
             .inspect_err(|error| ::sillyecs::tracing::error!(%error, "{{ system.name.type }}::on_begin_phase returned an error"))
             .is_ok();
+            {%- else %};
+        }
+            {%- endif %}
         {%- endfor %}
 
         {
@@ -1256,9 +1275,9 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
                     todo!("Invalid state use in ECS construction"),
                 {%- endif %}
             {%- endfor %}
-        )
+        ){% if system.fallible %}
         .inspect_err(|error| ::sillyecs::tracing::error!(%error, "{{ system.name.type }}::on_end_phase returned an error"))
-        .ok();
+        .ok(){% endif %};
         {%- endfor %}
 
         {%- endfor %}

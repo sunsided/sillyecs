@@ -707,6 +707,48 @@ systems:
     assert!(!code.systems.contains("CreateSystem<SteeringSystem> for F"));
 }
 
+/// Issue #80: `fallible: false` systems have no `Error` type and their hooks return `()`;
+/// systems stay fallible by default.
+#[test]
+fn infallible_systems_have_no_error_type() {
+    const YAML: &str = r#"
+components:
+  - name: Position
+archetypes:
+  - name: Car
+    components: [Position]
+worlds:
+  - name: Main
+    archetypes: [Car]
+phases:
+  - name: Update
+systems:
+  - name: Driving
+    phase: Update
+    fallible: false
+    outputs: [Position]
+  - name: Steering
+    phase: Update
+    outputs: [Position]
+"#;
+
+    let code = EcsCode::generate(BufReader::new(YAML.as_bytes())).expect("Failed to build ECS");
+    let driving = trait_body(&code.systems, "pub trait ApplyDrivingSystem");
+    assert!(!driving.contains("type Error"));
+    assert!(!driving.contains("Result<"));
+    let steering = trait_body(&code.systems, "pub trait ApplySteeringSystem");
+    assert!(steering.contains("type Error: core::error::Error;"));
+    assert!(steering.contains("-> Result<(), Self::Error>"));
+}
+
+/// Returns the generated code from `start` up to the next top-level item.
+fn trait_body<'a>(code: &'a str, start: &str) -> &'a str {
+    let begin = code.find(start).expect("trait not generated");
+    let rest = &code[begin..];
+    let end = rest.find("\n}\n").expect("trait not closed");
+    &rest[..end]
+}
+
 /// `ecs_gen.rs` (for `sillyecs::include_ecs!`) holds all generated code. It glob-imports the
 /// include site's parent only while some user types are referred to by their bare names.
 #[test]

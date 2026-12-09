@@ -15,6 +15,7 @@ Started as a silly little ECS implementation, strives to be more.
 - [Installation](#installation)
 - [Usage](#usage)
   - [Stateless Systems](#stateless-systems)
+  - [Infallible Systems](#infallible-systems)
   - [Archetype Component Views](#archetype-component-views)
   - [Command Queue and Application-Specific Commands](#command-queue-and-application-specific-commands)
 - [Examples](#examples)
@@ -222,6 +223,7 @@ systems:
   - name: Spin
     phase: Update
     stateless: true    # optional: generate the system data and factory impl
+    fallible: false    # optional: no `Error` type, hooks return `()`; defaults to true
     outputs:
       - Velocity
 
@@ -309,6 +311,20 @@ let world = MainWorld::new(&SystemFactory, states, queue);
 ```
 
 If every system of a world is stateless, any value works as the factory, e.g. `MainWorld::new(&(), states, queue)`.
+
+### Infallible Systems
+
+The `on_begin_phase` and `on_end_phase` hooks of a system return `Result<(), Self::Error>`, so every
+`Apply<Name>System` impl declares an `Error` type, failures are logged via `tracing`, and a failed
+`on_begin_phase` skips the system for that phase. Systems that cannot fail set `fallible: false`:
+their trait has no `Error` type and the hooks return `()`.
+
+```rust
+impl ApplySpinSystem for SpinSystem {
+    // No `type Error = Infallible;` needed.
+    fn on_begin_phase(&mut self) {}
+}
+```
 
 ### Archetype Component Views
 
