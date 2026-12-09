@@ -270,7 +270,10 @@ impl System {
             num_components += 1;
         }
 
-        debug_assert_ne!(num_components, 0);
+        debug_assert_ne!(
+            num_components, 0,
+            "`Ecs::ensure_system_consistency` rejects systems without components"
+        );
 
         if num_components == 1 {
             self.component_iter_code = String::new();

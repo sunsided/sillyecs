@@ -154,6 +154,12 @@ pub enum EcsError {
     TemplateError(#[from] minijinja::Error),
     #[error("System {0} requires components not covered by any archetype.")]
     NoMatchingArchetypeForSystem(String),
+    /// System `{0}` declares no `inputs`, no `outputs` and no `entities: true`, so there is
+    /// nothing for its generated per-entity loop to iterate.
+    #[error(
+        "System {0} has no inputs, outputs or entities to iterate. Declare at least one component or set `entities: true`."
+    )]
+    SystemWithoutComponents(String),
     #[error("Promotion of archetype '{0}' to itself is not allowed.")]
     PromotionToSelf(String),
     #[error("System {1} uses undefined phase '{0}'.")]
@@ -482,6 +488,12 @@ impl Ecs {
                         system.name.type_name.clone(),
                     ));
                 }
+            }
+
+            if system.inputs.is_empty() && system.outputs.is_empty() && !system.entities {
+                return Err(EcsError::SystemWithoutComponents(
+                    system.name.type_name.clone(),
+                ));
             }
 
             if !self.phases.iter().any(|phase| phase.name.eq(&system.phase)) {

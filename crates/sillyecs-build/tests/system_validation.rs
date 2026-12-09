@@ -1,0 +1,34 @@
+//! Validation of system definitions that must fail with an [`EcsError`] instead of panicking.
+
+use sillyecs_build::{EcsCode, EcsError};
+use std::io::BufReader;
+
+/// Regression for issue #106: a system with no `inputs`, `outputs` or `entities: true` used to
+/// trip a `debug_assert` in code generation. It must be rejected with an error naming the system.
+#[test]
+fn system_without_components_is_rejected() {
+    const YAML: &str = r"
+components:
+  - name: Position
+archetypes:
+  - name: Particle
+    components: [Position]
+worlds:
+  - name: Main
+    archetypes: [Particle]
+phases:
+  - name: Update
+systems:
+  - name: Idle
+    phase: Update
+";
+
+    let Err(err) = EcsCode::generate(BufReader::new(YAML.as_bytes())) else {
+        panic!("a system without components must fail");
+    };
+
+    match err {
+        EcsError::SystemWithoutComponents(name) => assert_eq!(name, "IdleSystem"),
+        other => panic!("expected SystemWithoutComponents, got {other:?}"),
+    }
+}
