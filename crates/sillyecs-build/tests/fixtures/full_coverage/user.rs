@@ -44,8 +44,16 @@ pub struct MeshData(pub [[f32; 16]; 16]);
 
 // --- States -------------------------------------------------------------------
 
+/// Gates `HealSystem` and counts its phase hooks, so the runtime tests can see which ran.
 #[derive(Debug, Default)]
-pub struct InputState;
+pub struct InputState {
+    /// Makes `HealSystem` report not-ready while `true`.
+    pub paused: bool,
+    /// How often `HealSystem::on_begin_phase` ran.
+    pub begin_phase_calls: u32,
+    /// How often `HealSystem::on_end_phase` ran.
+    pub end_phase_calls: u32,
+}
 
 #[derive(Debug, Default)]
 pub struct RendererState;
@@ -133,6 +141,20 @@ impl ApplyStepSystem for StepSystem {
 
 impl ApplyHealSystem for HealSystem {
     type Error = Infallible;
+
+    fn is_ready(&self, input: &InputState) -> bool {
+        !input.paused
+    }
+
+    fn on_begin_phase(&mut self, input: &mut InputState) -> Result<(), Self::Error> {
+        input.begin_phase_calls += 1;
+        Ok(())
+    }
+
+    fn on_end_phase(&mut self, input: &mut InputState) -> Result<(), Self::Error> {
+        input.end_phase_calls += 1;
+        Ok(())
+    }
 }
 
 impl ApplyDrawSystem for DrawSystem {
