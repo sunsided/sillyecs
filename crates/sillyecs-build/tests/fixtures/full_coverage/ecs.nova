@@ -29,7 +29,7 @@ worlds:
     description: The world the runtime tests drive.
     archetypes: [Particle, LivingParticle, Decoration]
   - name: Sim
-    archetypes: [Decoration]
+    archetypes: [Particle]
 phases:
   - name: Boot
     description: Runs once on demand; no system uses it.
