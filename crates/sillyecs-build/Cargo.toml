@@ -14,6 +14,13 @@ authors.workspace = true
 
 [dependencies]
 minijinja = { version = "3.0.3", default-features = false, features = ["builtins", "serde"] }
+novafile-schema = { version = "0.8.1", optional = true }
+novafile-serde = { version = "0.8.1", optional = true, default-features = false, features = ["schema"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_yaml = "0.9.34"
 thiserror = "2.0.21"
+
+[features]
+## Accept the ECS configuration in NOVA text syntax (`EcsCode::generate_nova`), validated against
+## the bundled schema. Needs Rust 1.95.
+nova = ["dep:novafile-serde", "dep:novafile-schema"]
