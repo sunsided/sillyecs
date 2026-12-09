@@ -908,6 +908,14 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
                 ];
                 {%- endfor %}
 
+                {%- for read in system.reads %}
+                let {{ read.archetype.field }}_reads = {{ system.name.raw }}{{ read.archetype.raw }}Reads {
+                    {%- for component in read.components %}
+                    {{ component.fields }}: &self.archetypes.collection.{{ read.archetype.field }}.{{ component.fields }},
+                    {%- endfor %}
+                };
+                {%- endfor %}
+
                 // Apply {{ system.name.type }} to all archetypes
                 self.systems.{{ system.name.field }}.apply_all(
                     {%- if system.needs_context %}
@@ -933,6 +941,9 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
                     {%- endfor %}
                     {%- for output in system.outputs %}
                     {{ output.field }}_outputs,
+                    {%- endfor %}
+                    {%- for read in system.reads %}
+                    {{ read.archetype.field }}_reads,
                     {%- endfor %}
                     {%- if system.emits_commands %}
                     &self.command_queue
@@ -1176,6 +1187,14 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
                             ];
                             {%- endfor %}
 
+                            {%- for read in system.reads %}
+                            let {{ read.archetype.field }}_reads = {{ system.name.raw }}{{ read.archetype.raw }}Reads {
+                                {%- for component in read.components %}
+                                {{ component.fields }}: &self.archetypes.collection.{{ read.archetype.field }}.{{ component.fields }},
+                                {%- endfor %}
+                            };
+                            {%- endfor %}
+
                             // Apply {{ system.name.type }} to all archetypes
                             self.systems.{{ system.name.field }}.apply_all(
                                 {%- if system.needs_context %}
@@ -1201,6 +1220,9 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
                                 {%- endfor %}
                                 {%- for output in system.outputs %}
                                 {{ output.field }}_outputs,
+                                {%- endfor %}
+                                {%- for read in system.reads %}
+                                {{ read.archetype.field }}_reads,
                                 {%- endfor %}
                                 {%- if system.emits_commands %}
                                 &self.command_queue

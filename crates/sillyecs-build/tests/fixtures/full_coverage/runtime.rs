@@ -97,3 +97,34 @@ fn fixed_alpha_reports_the_step_remainder() {
         assert!(remainder <= elapsed, "remainder {remainder} above the elapsed {elapsed}");
     }
 }
+
+/// `Steer` iterates `Particle` and `LivingParticle` and reads the `Decoration` and `Particle`
+/// columns through `reads`; both runners must hand it the other archetype's data.
+#[test]
+fn reads_hand_the_other_archetypes_columns_to_apply_many() {
+    for parallel in [false, true] {
+        let mut world = world();
+        let particle = spawn_particle(&mut world);
+        world.spawn_decoration_with(
+            PositionComponent::from(PositionData { x: 3.0, y: 0.0 }),
+            SpriteComponent::from(SpriteData(0)),
+            MeshComponent::from(MeshData([[0.5; 16]; 16])),
+        );
+        world.spawn_decoration_with(
+            PositionComponent::from(PositionData { x: 4.0, y: 0.0 }),
+            SpriteComponent::from(SpriteData(0)),
+            MeshComponent::from(MeshData::default()),
+        );
+
+        world.request_update_phase();
+        if parallel {
+            world.par_apply_system_phases();
+        } else {
+            world.apply_system_phases();
+        }
+
+        let entity = world.get_particle_entity(particle).expect("particle exists");
+        assert!((entity.velocity.x - 7.0).abs() < f32::EPSILON, "parallel: {parallel}");
+        assert!((entity.velocity.y - 1.5).abs() < f32::EPSILON, "parallel: {parallel}");
+    }
+}

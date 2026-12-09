@@ -338,8 +338,11 @@ pub fn schedule_systems(systems: &[System]) -> Result<Vec<Vec<SystemId>>, EcsErr
 mod tests {
     use super::*;
     use crate::Name;
+    use crate::archetype::ArchetypeName;
     use crate::component::ComponentName;
-    use crate::system::{System, SystemId, SystemName, SystemPhaseName, SystemPhaseRef};
+    use crate::system::{
+        System, SystemId, SystemName, SystemPhaseName, SystemPhaseRef, SystemRead,
+    };
 
     fn sysname(name: &str) -> SystemName {
         SystemName(Name::new(name.to_string(), "System"))
@@ -367,6 +370,7 @@ mod tests {
             context: false,
             states: vec![],
             lookup: vec![],
+            reads: vec![],
             preflight: false,
             entities: false,
             commands: false,
@@ -755,6 +759,83 @@ mod tests {
             layer_names(&reversed, &reversed_layers),
         );
         assert_no_conflict_within_layers(&forward, &forward_layers);
+    }
+
+    /// Adds a `reads` entry for `components` of `archetype` to `system` and refreshes its
+    /// dependencies, as `System::finish` would.
+    fn with_reads(mut system: System, archetype: &str, components: Vec<&str>) -> System {
+        system.reads.push(SystemRead {
+            archetype: ArchetypeName(Name::new(archetype.to_string(), "Archetype")),
+            components: components.into_iter().map(compname).collect(),
+        });
+        system.finish_dependencies();
+        system
+    }
+
+    /// A component read through `reads` orders the reader after the writer of that component,
+    /// so the reader never shares a parallel group with it.
+    #[test]
+    fn reads_order_the_reader_after_the_writer() {
+        let systems = vec![
+            create_system(1, "Physics", vec![], vec!["position"], vec![]),
+            with_reads(
+                create_system(2, "Traffic", vec![], vec!["speed"], vec![]),
+                "Player",
+                vec!["position"],
+            ),
+        ];
+
+        let layers = schedule_systems(&systems).unwrap();
+        assert_eq!(
+            layer_names(&systems, &layers),
+            vec![vec!["Physics"], vec!["Traffic"]]
+        );
+        assert_no_conflict_within_layers(&systems, &layers);
+    }
+
+    /// Reading a component through `reads` schedules exactly like reading it through `inputs`.
+    #[test]
+    fn reads_schedule_like_inputs() {
+        let with_input = vec![
+            create_system(1, "Physics", vec![], vec!["position"], vec![]),
+            create_system(2, "Traffic", vec!["position"], vec!["speed"], vec![]),
+            create_system(3, "Brake", vec!["speed"], vec![], vec![]),
+        ];
+        let with_reads_entry = vec![
+            create_system(1, "Physics", vec![], vec!["position"], vec![]),
+            with_reads(
+                create_system(2, "Traffic", vec![], vec!["speed"], vec![]),
+                "Player",
+                vec!["position"],
+            ),
+            create_system(3, "Brake", vec!["speed"], vec![], vec![]),
+        ];
+
+        let input_layers = schedule_systems(&with_input).unwrap();
+        let reads_layers = schedule_systems(&with_reads_entry).unwrap();
+        assert_eq!(
+            layer_names(&with_input, &input_layers),
+            layer_names(&with_reads_entry, &reads_layers),
+        );
+    }
+
+    /// Two systems that only read a component, one through `reads`, share a parallel group.
+    #[test]
+    fn reads_without_a_writer_share_a_group() {
+        let systems = vec![
+            create_system(1, "Draw", vec!["position"], vec![], vec![]),
+            with_reads(
+                create_system(2, "Traffic", vec![], vec!["speed"], vec![]),
+                "Player",
+                vec!["position"],
+            ),
+        ];
+
+        let layers = schedule_systems(&systems).unwrap();
+        assert_eq!(
+            layer_names(&systems, &layers),
+            vec![vec!["Draw", "Traffic"]]
+        );
     }
 
     /// A `run_after` cycle cannot be satisfied by any schedule and must be rejected instead of

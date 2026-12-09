@@ -548,6 +548,11 @@ pub trait Apply{{ system.name.type }}: System {
     /// ### Mutates
     /// {% for output in system.outputs %}
     /// - `{{ output.field }}`: A mutable reference to the component of type [`{{ output.type }}`].{% endfor %}
+    {%- for read in system.reads %}
+    ///
+    /// ### Reads from [`{{ read.archetype.type }}`]
+    /// - `{{ read.archetype.field }}_reads`: The archetype's columns, see [`{{ system.name.raw }}{{ read.archetype.raw }}Reads`].
+    {%- endfor %}
     #[allow(unused_variables)]
     fn apply_single(
         &mut self,
@@ -575,6 +580,9 @@ pub trait Apply{{ system.name.type }}: System {
         {%- for output in system.outputs %}
         {{ output.field }}: &mut {{ output.type }},
         {%- endfor %}
+        {%- for read in system.reads %}
+        {{ read.archetype.field }}_reads: {{ system.name.raw }}{{ read.archetype.raw }}Reads<'_>,
+        {%- endfor %}
         {%- if system.emits_commands %}
         commands: &impl WorldCommandSender
         {%- endif %}
@@ -591,6 +599,11 @@ pub trait Apply{{ system.name.type }}: System {
     /// ### Mutates
     /// {% for output in system.outputs %}
     /// - `{{ output.field }}`: A mutable slice of the components of type [`{{ output.type }}`].{% endfor %}
+    {%- for read in system.reads %}
+    ///
+    /// ### Reads from [`{{ read.archetype.type }}`]
+    /// - `{{ read.archetype.field }}_reads`: The archetype's columns, see [`{{ system.name.raw }}{{ read.archetype.raw }}Reads`].
+    {%- endfor %}
     fn apply_many(
         &mut self,
         {%- if system.needs_context %}
@@ -616,6 +629,9 @@ pub trait Apply{{ system.name.type }}: System {
         {%- endfor %}
         {%- for output in system.outputs %}
         {{ output.fields }}: &mut [{{ output.type }}],
+        {%- endfor %}
+        {%- for read in system.reads %}
+        {{ read.archetype.field }}_reads: {{ system.name.raw }}{{ read.archetype.raw }}Reads<'_>,
         {%- endfor %}
         {%- if system.emits_commands %}
         commands: &impl WorldCommandSender
@@ -643,6 +659,9 @@ pub trait Apply{{ system.name.type }}: System {
                 {%- endfor %}
                 {%- for output in system.outputs %}
                 {{ output.field }},
+                {%- endfor %}
+                {%- for read in system.reads %}
+                {{ read.archetype.field }}_reads,
                 {%- endfor %}
                 {%- if system.emits_commands %}
                 commands
@@ -688,6 +707,9 @@ pub trait Apply{{ system.name.type }}: System {
         {%- for output in system.outputs %}
         mut {{ output.fields }}: [&mut [{{ output.type }}]; {{ system.affected_archetype_count }}],
         {%- endfor %}
+        {%- for read in system.reads %}
+        {{ read.archetype.field }}_reads: {{ system.name.raw }}{{ read.archetype.raw }}Reads<'_>,
+        {%- endfor %}
         {%- if system.emits_commands %}
         commands: &impl WorldCommandSender
         {%- endif %}
@@ -715,6 +737,9 @@ pub trait Apply{{ system.name.type }}: System {
                 {%- endfor %}
                 {%- for output in system.outputs %}
                 {{ output.field }},
+                {%- endfor %}
+                {%- for read in system.reads %}
+                {{ read.archetype.field }}_reads,
                 {%- endfor %}
                 {%- if system.emits_commands %}
                 commands
@@ -762,6 +787,9 @@ impl {{ system.name.type }} {
         {%- for output in system.outputs %}
         {{ output.fields }}: &mut [{{ output.type }}],
         {%- endfor %}
+        {%- for read in system.reads %}
+        {{ read.archetype.field }}_reads: {{ system.name.raw }}{{ read.archetype.raw }}Reads<'_>,
+        {%- endfor %}
         {%- if system.emits_commands %}
         commands: &impl WorldCommandSender
         {%- endif %}
@@ -787,6 +815,9 @@ impl {{ system.name.type }} {
             {%- endfor %}
             {%- for output in system.outputs %}
             {{ output.fields }},
+            {%- endfor %}
+            {%- for read in system.reads %}
+            {{ read.archetype.field }}_reads,
             {%- endfor %}
             {%- if system.emits_commands %}
             commands
@@ -830,6 +861,9 @@ impl {{ system.name.type }} {
         {%- for output in system.outputs %}
         mut {{ output.fields }}: [&mut [{{ output.type }}]; {{ system.affected_archetype_count }}],
         {%- endfor %}
+        {%- for read in system.reads %}
+        {{ read.archetype.field }}_reads: {{ system.name.raw }}{{ read.archetype.raw }}Reads<'_>,
+        {%- endfor %}
         {%- if system.emits_commands %}
         commands: &impl WorldCommandSender
         {%- endif %}
@@ -855,6 +889,9 @@ impl {{ system.name.type }} {
                 {%- endfor %}
                 {%- for output in system.outputs %}
                 {{ output.field }},
+                {%- endfor %}
+                {%- for read in system.reads %}
+                {{ read.archetype.field }}_reads,
                 {%- endfor %}
                 {%- if system.emits_commands %}
                 commands
@@ -920,6 +957,23 @@ impl core::ops::DerefMut for {{ system.name.type }} {
 }
 {%- endfor %}
 {%- for system in ecs.systems %}
+{%- for read in system.reads %}
+
+/// Read-only columns of the [`{{ read.archetype.type }}`] archetype, handed to the
+/// [`{{ system.name.type }}`] system's `apply_many` and `apply_single` hooks.
+///
+/// Each slice holds one entry per entity of the archetype; index `i` of every slice belongs to
+/// the same entity. The slices are empty if the world does not contain the archetype.
+#[derive(Debug, Clone, Copy)]
+#[allow(dead_code)]
+{{ lint_allows }}
+pub struct {{ system.name.raw }}{{ read.archetype.raw }}Reads<'a> {
+    {%- for component in read.components %}
+    /// The [`{{ component.type }}`] column.
+    pub {{ component.fields }}: &'a [{{ component.type }}],
+    {%- endfor %}
+}
+{%- endfor %}
 {%- if (system.lookup | count) > 0 %}
 
 {{ lint_allows }}
