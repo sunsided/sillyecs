@@ -38,6 +38,10 @@ pub struct HealthData(pub i32);
 #[derive(Debug, Default, Clone)]
 pub struct SpriteData(pub u32);
 
+// Large on purpose: 1 KiB of vertex data makes `Decoration` dwarf the other archetypes.
+#[derive(Debug, Default, Clone)]
+pub struct MeshData(pub [[f32; 16]; 16]);
+
 // --- States -------------------------------------------------------------------
 
 #[derive(Debug, Default)]

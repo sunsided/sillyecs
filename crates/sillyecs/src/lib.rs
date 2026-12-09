@@ -52,6 +52,16 @@ pub use web_time::Instant;
 ///
 /// The generated items carry their own lint allows, so the module needs none. User types without
 /// a `paths` entry in `ecs.yaml` are looked up in the parent module of the include site.
+///
+/// Attributes on the module declaration apply to the whole generated module, e.g. to scope a
+/// lint level or expectation to the generated code only:
+///
+/// ```ignore
+/// sillyecs::include_ecs!(
+///     #[allow(clippy::too_many_lines)]
+///     pub mod ecs
+/// );
+/// ```
 #[macro_export]
 macro_rules! include_ecs {
     () => {
