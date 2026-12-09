@@ -89,6 +89,14 @@ pub struct System {
     /// The number of affected archetypes. Available after a call to [`System::finish`](System::finish).
     #[serde(skip_deserializing, default)]
     pub affected_archetype_count: usize,
+    /// One entry per [`Self::affected_archetypes`] entry: the archetype if the world holds it,
+    /// else `None`. Set only on a world's copy of the system, see `World::finish`.
+    #[serde(skip_deserializing, default)]
+    pub world_archetype_slots: Vec<Option<ArchetypeRef>>,
+    /// The [`Self::affected_archetypes`] the world holds. Set only on a world's copy of the
+    /// system, see `World::finish`.
+    #[serde(skip_deserializing, default)]
+    pub world_archetypes: Vec<ArchetypeRef>,
     /// The code to iterate component values. Available after a call to [`System::finish`](System::finish).
     #[serde(skip_deserializing, default)]
     pub component_iter_code: String,
@@ -141,6 +149,10 @@ pub struct SystemRead {
     pub archetype: ArchetypeRef,
     /// The components of [`Self::archetype`] that are read. Never empty after validation.
     pub components: Vec<ComponentRef>,
+    /// Whether the world holds [`Self::archetype`]. If not, the world passes empty slices. Set
+    /// only on a world's copy of the system, see `World::finish`.
+    #[serde(skip_deserializing, default)]
+    pub in_world: bool,
 }
 
 impl AccessType {

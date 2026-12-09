@@ -1,8 +1,8 @@
-use crate::archetype::{Archetype, ArchetypeId};
+use crate::archetype::{Archetype, ArchetypeId, ArchetypeRef};
 use crate::component::{Component, ComponentId};
 use crate::paths::TypePaths;
 use crate::state::State;
-use crate::system::{FixedTiming, System, SystemId, SystemPhase, SystemRead};
+use crate::system::{FixedTiming, System, SystemId, SystemPhase, SystemPhaseRef, SystemRead};
 use crate::view::View;
 use crate::world::{World, WorldId};
 use serde::{Deserialize, Serialize};
@@ -73,17 +73,41 @@ impl Ecs {
             self.any_phase_on_request |= phase.on_request;
         }
 
+        let phases_in_worlds = self.phases_in_worlds();
         for world in &mut self.worlds {
             world.finish(
                 &self.archetypes,
                 &self.systems,
                 &self.states,
                 &self.phases,
+                &phases_in_worlds,
                 &self.views,
             )?;
         }
 
         Ok(())
+    }
+
+    /// Returns the phases in which at least one world runs a system.
+    ///
+    /// A world runs a system if the system iterates one of the world's archetypes.
+    fn phases_in_worlds(&self) -> HashSet<SystemPhaseRef> {
+        let world_archetypes: HashSet<&ArchetypeRef> = self
+            .worlds
+            .iter()
+            .flat_map(|world| &world.archetypes_refs)
+            .collect();
+
+        self.systems
+            .iter()
+            .filter(|system| {
+                system
+                    .affected_archetypes
+                    .iter()
+                    .any(|archetype| world_archetypes.contains(archetype))
+            })
+            .map(|system| system.phase.clone())
+            .collect()
     }
 
     /// Assigns deterministic, per-`Ecs` IDs to components, archetypes, systems, and worlds in
