@@ -16,7 +16,10 @@ Started as a silly little ECS implementation, strives to be more.
 - [Usage](#usage)
   - [Stateless Systems](#stateless-systems)
   - [Archetype Component Views](#archetype-component-views)
+  - [Fixed Phases](#fixed-phases)
   - [Command Queue and Application-Specific Commands](#command-queue-and-application-specific-commands)
+  - [Changing an Entity's Archetype](#changing-an-entitys-archetype)
+  - [Entities or States for Bulk Data](#entities-or-states-for-bulk-data)
 - [Examples](#examples)
   - [WGPU Shader Compilation](#wgpu-shader-compilation)
 
@@ -186,7 +189,7 @@ views:
 phases:
   - name: Startup
   - name: FixedUpdate
-    fixed: 60 Hz  # or "0.01666 s"
+    fixed: 60 Hz  # or "0.01666 s"; see "Fixed Phases" below for the step length
   - name: Update
   - name: Render
     manual: true        # Require manual call to world.apply_system_phase_render()
@@ -338,6 +341,45 @@ let pos = world.get_position_component(entity_id);
 let vel = world.get_velocity_component(entity_id);
 ```
 
+### Fixed Phases
+
+A phase with `fixed: 60 Hz` (or `fixed: 0.01666 s`) runs on an accumulator: each frame adds the
+elapsed time, and the phase runs once per full step in the accumulator. Depending on the frame
+time, it runs several times in a frame or not at all.
+
+Don't hardcode the step length (e.g. `1.0 / 60.0`) in your systems; it would drift from the
+schema. The generated `SystemPhase` carries it as constants per fixed phase:
+
+```rust
+let dt: f32 = SystemPhase::FIXED_UPDATE_SECS; // 1/60 for `fixed: 60 Hz`
+let hz: f32 = SystemPhase::FIXED_UPDATE_HZ;   // 60
+let dt = SystemPhase::FixedUpdate.fixed_secs(); // Some(..), None for non-fixed phases
+```
+
+Systems with `context: true` also get it from the frame context, as `fixed_time_secs`:
+
+```rust
+impl ApplyPhysicsSystem for PhysicsSystem {
+    type Error = Infallible;
+
+    fn apply_single(
+        &mut self,
+        context: &FrameContext,
+        velocity: &VelocityComponent,
+        position: &mut PositionComponent,
+    ) {
+        position.x += velocity.x * context.fixed_time_secs;
+    }
+}
+```
+
+`apply_system_phases()` and `par_apply_system_phases()` set `fixed_time_secs` to the phase's
+`<PHASE>_SECS` before its accumulator loop and reset it to `0.0` afterwards, so it holds the step
+length only while a fixed phase runs. A fixed phase that is also `manual` runs only when you call
+`apply_system_phase_<phase>()`, which skips the accumulator and doesn't set `fixed_time_secs`;
+use the `SystemPhase` constant there. `delta_time_secs` is the time since the phase last started,
+not the step length, so don't use it inside a fixed phase.
+
 ### Command Queue and Application-Specific Commands
 
 The world takes a command queue for spawn, despawn and user commands. A queue implements the
@@ -398,6 +440,75 @@ where
     }
 }
 ```
+
+### Changing an Entity's Archetype
+
+An entity's archetype is fixed when it is spawned; there is no operation that moves an entity to
+another archetype. (`promotions` did this, but bypasses the world's entity-location map and is
+deprecated.) Two patterns cover the need:
+
+**Despawn and respawn.** Remove the entity and spawn a new one, carrying the components over, in
+the target archetype. The new entity gets a new `EntityId`, so every stored reference to the old
+ID goes stale: `get_*` accessors return `None` for it. Do it in one place that sees both IDs, e.g.
+a user command handled by the world, where `despawn_by_id` and `spawn_<archetype>` act at once
+and return the new ID:
+
+```rust
+#[derive(Debug)]
+enum MyUserCommand {
+    /// Moves a `ForegroundObject` to the background.
+    SendToBackground(EntityId),
+}
+
+impl<E, Q> WorldUserCommandHandler for MainWorld<E, Q>
+where
+    Q: WorldUserCommand<UserCommand = MyUserCommand>,
+{
+    fn handle_user_command(&mut self, command: Self::UserCommand) {
+        match command {
+            MyUserCommand::SendToBackground(id) => {
+                // Requires `PositionData: Clone`.
+                let Some(position) = self.get_position_component(id).map(|p| PositionData::clone(p))
+                else {
+                    return; // The entity is already gone.
+                };
+                if self.despawn_by_id(id).is_ok() {
+                    let new_id = self.spawn_background_object(BackgroundObjectEntityData { position });
+                    // Update whatever stored `id` to `new_id` here.
+                }
+            }
+        }
+    }
+}
+```
+
+Systems with `commands: true` can send `WorldCommand::DespawnEntity(id)` and
+`WorldCommand::SpawnEntity(ArchetypeEntityData::BackgroundObject(..))` instead. Commands are
+applied before and after each phase, not between systems, so the old entity stays visible to the
+rest of the phase. The sender never learns the new ID, and a `DespawnEntity` for an ID that no
+longer exists panics, while `despawn_by_id` returns an error.
+
+**One archetype, kind in the data.** If the entity changes kind often or other entities refer to
+it by ID, keep it in one archetype and express the kind as component data: an enum field or a
+dedicated component (`VehicleModel::Car`, `VehicleModel::Train`), and let systems branch on it.
+The `EntityId` stays stable. The cost: every kind carries the union of the components, and
+systems can no longer select kinds by archetype.
+
+### Entities or States for Bulk Data
+
+Large collections, such as thousands of track sections or wall segments, can be entities or a
+`Vec` inside a state. Rule of thumb:
+
+- **Use a state** for static or bulk data that is processed as a whole: loaded once, read by
+  systems or the renderer as one collection, no items spawned or despawned on their own, and no
+  system that runs per item. A state is passed whole to the systems and hooks that declare it,
+  and the scheduler treats it as one resource.
+- **Use entities** for things systems iterate one by one, that are spawned and despawned
+  individually, or that need per-item components (and the per-component iterators, lookups and
+  views that come with them).
+
+Entities cost an `EntityId` and an entity-location map entry each; a `Vec` in a state costs
+nothing beyond its items, but you manage indexing and change tracking yourself.
 
 ## Examples
 
