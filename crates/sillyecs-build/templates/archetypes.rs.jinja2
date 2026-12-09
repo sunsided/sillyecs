@@ -783,19 +783,24 @@ pub trait FrontloadEntities:
             .map(|id| id.index)
             .collect();
 
-        // Sort indices to achieve linear access patterns
-        // TODO: Measure; might be overkill for small numbers
+        // `frontload_by_indices_sorted` needs sorted, unique indices; queries may repeat IDs.
         indices_to_frontload.sort_unstable();
+        indices_to_frontload.dedup();
 
         self.frontload_by_indices_sorted(entity_lookup, indices_to_frontload, previous_frontload_pivot)
     }
 
     /// Frontloads entities provided by their IDs (e.g., from quadtree results).
     ///
-    /// This function operates directly on indices and assumes that the index list is sorted
-    /// for coherent cache access. It works with unsorted lists but may have degraded performance.
+    /// This function operates directly on indices. They must be sorted in ascending order and
+    /// unique: an index visited after an earlier swap moved its entity would frontload the
+    /// wrong entity. Use [`frontload`](Self::frontload) for unsorted IDs or IDs with repeats.
     ///
     /// Returns the count of frontloaded entities.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the indices are not sorted in ascending order and unique.
     fn frontload_by_indices_sorted<I>(
         &mut self,
         entity_lookup: &mut EntityLocationMap<::sillyecs::EntityId, EntityArchetypeRef>,
@@ -805,10 +810,18 @@ pub trait FrontloadEntities:
     where
         I: AsRef<[usize]>
     {
+        let indices_to_frontload = indices_to_frontload.as_ref();
+        // Checked in release too: a violation frontloads the wrong entities without any error,
+        // and the check is one linear pass next to the swaps.
+        assert!(
+            indices_to_frontload.windows(2).all(|pair| pair[0] < pair[1]),
+            "frontload indices must be sorted ascending and unique"
+        );
+
         let mut frontload_target_idx = previous_frontload_pivot.unwrap_or_default();
         let mut swaps_made = Vec::new();
 
-        for &current_idx in indices_to_frontload.as_ref() {
+        for &current_idx in indices_to_frontload {
             // If already frontloaded, skip
             if current_idx < frontload_target_idx {
                 continue;
@@ -871,58 +884,56 @@ pub trait FrontloadEntitiesScan:
     where
         for<'archetype> F: FnMut(&<Self as GetEntityRef>::EntityRef<'archetype>) -> bool,
     {
-        if Archetype::is_empty(self) {
-            return 0;
-        }
-
+        // `right` is exclusive, so it never has to step below zero.
         let mut left = 0;
-        let mut right = self.len().wrapping_sub(1);
+        let mut right = self.len();
         let mut swaps_made = Vec::new();
 
         loop {
             // Move left pointer forward until an invalid entry is found
-            while left <= right {
+            while left < right {
                 {%- if ecs.allow_unsafe %}
+                // SAFETY: `left < right <= self.len()`.
                 let reference = unsafe { self.get_at_unchecked(left) };
                 {%- else %}
                 let Some(reference) = self.get_at(left) else {
                     break;
                 };
                 {%- endif %}
-                if should_frontload(&reference) {
-                    left += 1;
-                } else {
+                if !should_frontload(&reference) {
                     break;
                 }
+
+                left += 1;
             }
 
             // Move right pointer backward until a valid entry is found
-            while left <= right {
+            while left < right {
                 {%- if ecs.allow_unsafe %}
-                let reference = unsafe { self.get_at_unchecked(right) };
+                // SAFETY: `left < right <= self.len()`, so `right - 1` is in bounds.
+                let reference = unsafe { self.get_at_unchecked(right - 1) };
                 {%- else %}
-                let Some(reference) = self.get_at(right) else {
+                let Some(reference) = self.get_at(right - 1) else {
                     break;
                 };
                 {%- endif %}
-                if !should_frontload(&reference) {
-                    right = right.wrapping_sub(1);
-                } else {
+                if should_frontload(&reference) {
                     break;
                 }
+
+                right -= 1;
             }
 
             if left >= right {
                 break;
             }
 
-            // Swap entities and record swapped indices
+            // `left` fails the predicate and `right - 1` passes it: swap them.
+            right -= 1;
             self.swap_entities(left, right);
             swaps_made.push((left, self[left]));
             swaps_made.push((right, self[right]));
-
             left += 1;
-            right = right.wrapping_sub(1);
         }
 
         // Only update indices for swapped entities

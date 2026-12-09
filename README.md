@@ -51,8 +51,8 @@ into your project.
   share a group. A writer runs before its readers unless a `run_after` chain says otherwise; when
   data dependencies form a cycle, the edge out of the alphabetically-greatest writer gives way:
   its reader runs first and sees the previous tick's data, and the build emits a
-  `cargo:warning`. Two writers of the same
-  resource run in alphabetical name order. Systems with `lookup` count as reading every
+  `cargo:warning`; two systems that each read what the other writes count as such a cycle.
+  Two systems that share only resources they both write run in alphabetical name order. Systems with `lookup` count as reading every
   component; `reads` entries count as reads of the components they list. Within-group order is also sorted by name, so scheduling is independent of the order
   in which systems appear in YAML; only renaming a system affects it. Contradictory `run_after`
   edges (a cycle) and cross-phase `run_after` edges are rejected at build time, the former with

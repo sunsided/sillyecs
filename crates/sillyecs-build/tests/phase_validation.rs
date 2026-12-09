@@ -40,3 +40,38 @@ systems:
         other => panic!("expected MissingStateInPhase, got {other:?}"),
     }
 }
+
+/// A `fixed` step that is zero, negative, infinite or NaN is rejected at build time. A negative
+/// step used to make the generated accumulator loop run forever; a zero one emitted `inf`.
+#[test]
+fn invalid_fixed_steps_are_rejected() {
+    for step in [
+        "0 s", "-0.5 s", "0 Hz", "-60 Hz", "inf s", "NaN Hz", "1e-40 s",
+    ] {
+        let yaml = format!(
+            r"
+components:
+  - name: Position
+archetypes:
+  - name: Particle
+    components: [Position]
+worlds:
+  - name: Main
+    archetypes: [Particle]
+phases:
+  - name: FixedUpdate
+    fixed: {step}
+systems:
+  - name: Move
+    phase: FixedUpdate
+    outputs: [Position]
+"
+        );
+
+        match EcsCode::generate(BufReader::new(yaml.as_bytes())) {
+            Err(EcsError::InvalidFixedTiming(phase)) => assert_eq!(phase, "FixedUpdate"),
+            Err(other) => panic!("`fixed: {step}`: expected InvalidFixedTiming, got {other:?}"),
+            Ok(_) => panic!("`fixed: {step}` must be rejected"),
+        }
+    }
+}

@@ -333,3 +333,100 @@ fn queued_spawn_of_an_archetype_the_world_lacks_is_dropped() {
     sim.apply_system_phases();
     assert!(sim.is_empty(), "nothing was spawned");
 }
+
+/// Spawns `count` particles whose `Position::x` holds their spawn order: `0.0, 1.0, …`.
+fn spawn_tagged_particles(
+    world: &mut MainWorld<NoOpPhaseEvents, CommandQueue>,
+    count: u8,
+) -> Vec<::sillyecs::EntityId> {
+    (0..count)
+        .map(|tag| {
+            world.spawn_particle_with(
+                PositionComponent::from(PositionData { x: f32::from(tag), y: 0.0 }),
+                VelocityComponent::from(VelocityData::default()),
+            )
+        })
+        .collect()
+}
+
+/// The `Position::x` tags of the particles, in storage order. Only particles are spawned, so
+/// every position belongs to one.
+fn particle_tags(world: &MainWorld<NoOpPhaseEvents, CommandQueue>) -> Vec<f32> {
+    world.iter_positions().map(|position| position.x).collect()
+}
+
+/// Asserts that every ID still finds its own row after frontloading moved the rows around.
+fn assert_locations_match(
+    world: &MainWorld<NoOpPhaseEvents, CommandQueue>,
+    ids: &[::sillyecs::EntityId],
+) {
+    for (tag, &id) in (0u8..).zip(ids) {
+        let entity = world.get_particle_entity(id).expect("entity is still located");
+        assert_eq!(entity.position.x, f32::from(tag), "entity {id} points at the wrong row");
+    }
+}
+
+/// Regression: when the first entity failed the test, the backward pointer wrapped below zero
+/// and the scan indexed `usize::MAX`. The scan must partition any input, including none or
+/// all matching, and keep the entity locations right.
+#[test]
+fn frontload_scan_moves_matching_entities_to_the_front() {
+    /// Which tags each case frontloads.
+    const CASES: [fn(f32) -> bool; 4] = [
+        |_| false,
+        |_| true,
+        |tag| tag % 2.0 == 0.0,
+        |tag| tag >= 3.0,
+    ];
+
+    for count in [0, 1, 2, 5] {
+        for keep in CASES {
+            let mut world = world();
+            let ids = spawn_tagged_particles(&mut world, count);
+
+            let front = world.frontload_particles_by_scan(|entity: &ParticleEntityRef<'_>| {
+                keep(entity.position.x)
+            });
+
+            let tags = particle_tags(&world);
+            assert_eq!(front, tags.iter().filter(|&&tag| keep(tag)).count());
+            assert!(tags[..front].iter().all(|&tag| keep(tag)), "{tags:?}");
+            assert!(tags[front..].iter().all(|&tag| !keep(tag)), "{tags:?}");
+            assert_locations_match(&world, &ids);
+        }
+    }
+}
+
+/// Regression: unsorted or repeated IDs frontloaded the wrong entities and miscounted.
+#[test]
+fn frontload_by_ids_handles_repeats_and_any_order() {
+    let mut world = world();
+    let ids = spawn_tagged_particles(&mut world, 5);
+
+    let front = world.frontload_particles(&[ids[3], ids[0], ids[3]], None);
+
+    assert_eq!(front, 2);
+    let mut tags = particle_tags(&world)[..front].to_vec();
+    tags.sort_by(f32::total_cmp);
+    assert_eq!(tags, [0.0, 3.0]);
+    assert_locations_match(&world, &ids);
+}
+
+/// Regression: `reset_frame_context` only reset the context, while the frame delta was measured
+/// from the world's own timers, so the pause before it still fed the fixed-step accumulator.
+#[test]
+fn reset_frame_context_forgets_the_pause() {
+    let step = SystemPhase::FIXED_UPDATE_SECS;
+    let mut world = world();
+    world.apply_system_phases();
+
+    // Two and a half steps: without the reset, half a step would be left in the accumulator.
+    std::thread::sleep(std::time::Duration::from_secs_f32(step * 2.5));
+    let before = std::time::Instant::now();
+    world.reset_frame_context();
+    world.apply_system_phases();
+    let elapsed = before.elapsed().as_secs_f32();
+
+    let remainder = world.fixed_update_alpha() * step;
+    assert!(remainder <= elapsed, "remainder {remainder} above the elapsed {elapsed}");
+}

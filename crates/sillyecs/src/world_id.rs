@@ -30,7 +30,7 @@ impl WorldId {
         WorldId(id)
     }
 
-    /// Returns this ID as a [`NonZeroU64`](NonZeroU64) value.
+    /// Returns this ID as a [`NonZeroU64`] value.
     pub const fn as_nonzero_u64(&self) -> NonZeroU64 {
         self.0
     }

@@ -1,24 +1,27 @@
-use std::borrow::Cow;
 use std::iter::FusedIterator;
 
 /// An iterator over a slice of slices.
 ///
-/// Presents the inner slices as one contiguous set of data.
+/// Presents the inner slices as one contiguous set of data. Use `.copied()` to iterate values
+/// of a [`Copy`] type, such as entity IDs.
 #[derive(Debug)]
 pub struct FlattenSlices<'a, T> {
-    slices: Cow<'a, [&'a [T]]>,
-    front: (usize, usize), // (slice index, element index)
+    /// The slices to iterate, in order.
+    slices: Box<[&'a [T]]>,
+    /// The position of the next item: (slice index, element index).
+    front: (usize, usize),
 }
 
 impl<'a, T> FlattenSlices<'a, T> {
+    /// Creates an iterator over `slices`, in order.
     pub fn new<const N: usize>(slices: [&'a [T]; N]) -> Self {
-        let slices = Cow::Owned(slices.into());
         Self {
-            slices,
+            slices: Box::new(slices),
             front: (0, 0),
         }
     }
 
+    /// Restarts the iteration from the first item.
     pub fn reset(&mut self) {
         self.front = (0, 0);
     }

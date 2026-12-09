@@ -32,3 +32,35 @@ systems:
         other => panic!("expected SystemWithoutComponents, got {other:?}"),
     }
 }
+
+/// `Position` and `PositionComponent` both generate the type `PositionComponent`. The duplicate
+/// check used to compare the names as written, so the clash only surfaced as a compile error.
+#[test]
+fn components_with_the_same_generated_type_are_rejected() {
+    const YAML: &str = r"
+components:
+  - name: Position
+  - name: PositionComponent
+archetypes:
+  - name: Particle
+    components: [Position]
+worlds:
+  - name: Main
+    archetypes: [Particle]
+phases:
+  - name: Update
+systems:
+  - name: Move
+    phase: Update
+    outputs: [Position]
+";
+
+    let Err(err) = EcsCode::generate(BufReader::new(YAML.as_bytes())) else {
+        panic!("components with the same generated type must fail");
+    };
+
+    match err {
+        EcsError::DuplicateComponentDefinition(name) => assert_eq!(name, "PositionComponent"),
+        other => panic!("expected DuplicateComponentDefinition, got {other:?}"),
+    }
+}

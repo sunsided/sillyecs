@@ -230,9 +230,9 @@ impl EcsCode {
     fn write_file(out_dir: &str, file_name: &str, content: &str) -> Result<(), WriteCodeError> {
         let path = format!("{out_dir}/{file_name}");
         let mut file =
-            File::create(path).map_err(|e| WriteCodeError::FailedToOpenFile(e.to_string(), e))?;
+            File::create(&path).map_err(|e| WriteCodeError::FailedToOpenFile(path.clone(), e))?;
         file.write_all(content.as_bytes())
-            .map_err(|e| WriteCodeError::FailedToWriteFile(e.to_string(), e))?;
+            .map_err(|e| WriteCodeError::FailedToWriteFile(path, e))?;
         Ok(())
     }
 }
