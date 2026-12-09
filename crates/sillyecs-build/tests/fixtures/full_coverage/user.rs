@@ -6,9 +6,8 @@
 // only reaches the generated items' public API: systems are built with `From`,
 // not through their private tuple fields.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::HashMap;
 use std::convert::Infallible;
-use std::sync::Mutex;
 
 // Exercises `paths.entity_location_map` pointing into the user crate (think
 // `fxhash::FxHashMap`).
@@ -155,68 +154,12 @@ pub enum UserCommand {
     Spawn,
 }
 
-// The queue is generic over its command type and implements only the runtime
-// traits from `sillyecs`, like a queue from a support crate would (e.g.
-// game-toolkit-ecs's `ChannelQueue`). The generated `WorldCommandSender` /
-// `WorldCommandReceiver` come from blanket impls.
-
-pub struct Queue<C> {
-    queue: Mutex<VecDeque<C>>,
-}
+// The runtime crate's queue serves any `WorldCommand<U>`; the generated
+// `WorldCommandSender` / `WorldCommandReceiver` come from blanket impls over the
+// runtime `CommandSender` / `CommandReceiver` traits it implements.
 
 /// The fixture world's command queue.
-pub type CommandQueue = Queue<WorldCommand<UserCommand>>;
-
-impl<C> Queue<C> {
-    pub fn new() -> Self {
-        Self {
-            queue: Mutex::new(VecDeque::new()),
-        }
-    }
-}
-
-impl<C> Default for Queue<C> {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-#[derive(Debug)]
-pub struct CommandQueueClosed;
-
-impl std::fmt::Display for CommandQueueClosed {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("command queue mutex poisoned")
-    }
-}
-
-impl std::error::Error for CommandQueueClosed {}
-
-impl<C> ::sillyecs::CommandSender for Queue<C> {
-    type Command = C;
-    type Error = CommandQueueClosed;
-
-    fn send(&self, command: C) -> Result<(), Self::Error> {
-        self.queue
-            .lock()
-            .map_err(|_| CommandQueueClosed)?
-            .push_back(command);
-        Ok(())
-    }
-}
-
-impl<C> ::sillyecs::CommandReceiver for Queue<C> {
-    type Command = C;
-    type Error = CommandQueueClosed;
-
-    fn recv(&self) -> Result<Option<C>, Self::Error> {
-        Ok(self
-            .queue
-            .lock()
-            .map_err(|_| CommandQueueClosed)?
-            .pop_front())
-    }
-}
+pub type CommandQueue = ::sillyecs::CommandQueue<WorldCommand<UserCommand>>;
 
 impl<E, Q> WorldUserCommandHandler for MainWorld<E, Q>
 where
