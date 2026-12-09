@@ -567,7 +567,8 @@ nothing beyond its items, but you manage indexing and change tracking yourself.
 ### WGPU Shader Compilation
 
 Define the `WgpuRender` state, the `WgpuShader` component, a `WgpuShader` archetype that holds it, a `WgpuReinit`
-system phase and a `WgpuInitShader` system that uses the state to update the component:
+system phase and a `WgpuInitShader` system that uses the state to update the component. The generated code is
+included as `crate::engine` (`sillyecs::include_ecs!(pub(crate) mod engine)`), your types live in `crate::game`:
 
 ```yaml
 
@@ -604,12 +605,17 @@ systems:
         system: write
     outputs:
       - WgpuShader
+
+paths:
+  components: crate::game
+  states: crate::game
+  systems: crate::game
 ```
 
 Implement `WgpuShaderData` to hold shader definitions and the handle:
 
 ```rust
-use wgpu::{ShaderModule, ShaderModuleDescriptor, ShaderSource};
+use wgpu::{ShaderModule, ShaderModuleDescriptor};
 
 #[derive(Debug, Clone)]
 pub struct WgpuShaderData {
@@ -629,13 +635,15 @@ Implement the `WgpuInitShaderSystem` to compile and upload the shader:
 ```rust
 use std::convert::Infallible;
 use wgpu_resource_manager::DeviceId;
-use crate::engine::{ApplyWgpuInitShaderSystem, CreateSystem, PhaseEvents, SystemFactory, SystemWgpuReinitPhaseEvents, WgpuInitShaderSystem, WgpuShaderComponent};
-use crate::engine::phases::render::WgpuRenderState;
+use crate::engine::{ApplyWgpuInitShaderSystem, CreateSystem, WgpuInitShaderSystem, WgpuShaderComponent};
 
 #[derive(Debug, Default)]
 pub struct WgpuInitShaderSystemData {
     device_id: DeviceId
 }
+
+/// Your factory for the stateful systems, passed to `MainWorld::new`.
+pub struct SystemFactory;
 
 impl CreateSystem<WgpuInitShaderSystem> for SystemFactory {
     fn create(&self) -> WgpuInitShaderSystem {
@@ -643,6 +651,7 @@ impl CreateSystem<WgpuInitShaderSystem> for SystemFactory {
     }
 }
 
+// `WgpuRenderState` is your own state type (`Debug + Default`), next to this code.
 impl ApplyWgpuInitShaderSystem for WgpuInitShaderSystem {
     type Error = Infallible;
 
@@ -674,20 +683,30 @@ impl ApplyWgpuInitShaderSystem for WgpuInitShaderSystem {
 In your world, you can now instantiate shaders and get them back:
 
 ```rust
-fn register_example_shader<E, Q>(world: &MainWorld<E, Q>) -> WgpuShaderEntityRef {
+use wgpu::include_wgsl;
+use crate::engine::{EntityAccess, MainWorld, WgpuShaderEntityData, WgpuShaderEntityRef};
+
+fn register_example_shader<E, Q>(world: &mut MainWorld<E, Q>) -> WgpuShaderEntityRef<'_> {
     let entity_id = world.spawn_wgpu_shader(WgpuShaderEntityData {
         wgpu_shader: WgpuShaderData::new(include_wgsl!("shader.wgsl")),
     });
 
     // Get it back
-    self.get_wgpu_shader_entity(entity_id).unwrap()
+    world.get_wgpu_shader_entity(entity_id).unwrap()
 }
 ```
 
 Since the phase is marked manual, it has to be called explicitly:
 
 ```rust
-fn initialize_gpu_resources<E, Q>(world: &MainWorld<E, Q>) {
+use crate::engine::{SystemPhaseEvents, WorldCommandQueue, WorldUserCommandHandler};
+
+fn initialize_gpu_resources<E, Q>(world: &mut MainWorld<E, Q>)
+where
+    E: SystemPhaseEvents,
+    Q: WorldCommandQueue,
+    MainWorld<E, Q>: WorldUserCommandHandler<UserCommand = Q::UserCommand>,
+{
     world.apply_system_phase_wgpu_reinit();
 }
 ```
