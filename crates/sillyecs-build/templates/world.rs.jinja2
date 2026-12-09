@@ -181,6 +181,13 @@ impl Clone for ConditionalPhaseFlags {
     }
 }
 {%- endif %}
+
+/// Helper trait to prevent accidental abuse of the Archetype's spawning function.
+{{ lint_allows }}
+pub trait WorldEntityRegistry {
+    /// Registers an entity with the world.
+    fn register(&mut self, id: ::sillyecs::EntityId, archetype: EntityArchetypeRef) -> ::sillyecs::EntityId;
+}
 {% for world in ecs.worlds %}
 
 /// A world containing all archetypes.
@@ -271,7 +278,10 @@ struct {{ world.name.type }}Archetypes {
 }
 
 /// The archetypes used in the world.
+{#- Every world holds every archetype (systems reach all their archetypes), so a world that
+    spawns only some of them never reads the rest. #}
 #[derive(Debug, Clone, Default)]
+#[allow(dead_code)]
 {{ lint_allows }}
 struct {{ world.name.type }}ArchetypeCollection {
     {%- for archetype in ecs.archetypes %}
@@ -347,13 +357,6 @@ impl<E, Q> Spawn<{{ archetype.name.raw }}EntityComponents> for {{ world.name.typ
     }
 }
 {%- endfor %}
-
-/// Helper trait to prevent accidental abuse of the Archetype's spawning function.
-{{ lint_allows }}
-pub trait WorldEntityRegistry {
-    /// Registers an entity with the world.
-    fn register(&mut self, id: ::sillyecs::EntityId, archetype: EntityArchetypeRef) -> ::sillyecs::EntityId;
-}
 
 #[allow(dead_code)]
 {{ lint_allows }}

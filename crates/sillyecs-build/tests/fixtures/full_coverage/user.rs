@@ -206,6 +206,14 @@ where
     }
 }
 
+// The second world (issue #97) takes no user commands, so its handler ignores them.
+impl<E, Q> WorldUserCommandHandler for SimWorld<E, Q>
+where
+    Q: WorldUserCommand<UserCommand = UserCommand>,
+{
+    fn handle_user_command(&mut self, _command: Self::UserCommand) {}
+}
+
 // --- Smoke construction -------------------------------------------------------
 //
 // Forces monomorphization of the generic `apply_system_phases*` family with a
