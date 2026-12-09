@@ -181,6 +181,13 @@ impl Clone for ConditionalPhaseFlags {
     }
 }
 {%- endif %}
+
+/// Helper trait to prevent accidental abuse of the Archetype's spawning function.
+{{ lint_allows }}
+pub trait WorldEntityRegistry {
+    /// Registers an entity with the world.
+    fn register(&mut self, id: ::sillyecs::EntityId, archetype: EntityArchetypeRef) -> ::sillyecs::EntityId;
+}
 {% for world in ecs.worlds %}
 
 /// A world containing all archetypes.
@@ -271,7 +278,10 @@ struct {{ world.name.type }}Archetypes {
 }
 
 /// The archetypes used in the world.
+{#- Every world holds every archetype (systems reach all their archetypes), so a world that
+    spawns only some of them never reads the rest. #}
 #[derive(Debug, Clone, Default)]
+#[allow(dead_code)]
 {{ lint_allows }}
 struct {{ world.name.type }}ArchetypeCollection {
     {%- for archetype in ecs.archetypes %}
@@ -347,13 +357,6 @@ impl<E, Q> Spawn<{{ archetype.name.raw }}EntityComponents> for {{ world.name.typ
     }
 }
 {%- endfor %}
-
-/// Helper trait to prevent accidental abuse of the Archetype's spawning function.
-{{ lint_allows }}
-pub trait WorldEntityRegistry {
-    /// Registers an entity with the world.
-    fn register(&mut self, id: ::sillyecs::EntityId, archetype: EntityArchetypeRef) -> ::sillyecs::EntityId;
-}
 
 #[allow(dead_code)]
 {{ lint_allows }}
@@ -543,19 +546,26 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
     {%- endfor %}
 
     /// Runs a per-frame update of the frame context at the start of a frame.
-    fn on_begin_frame(&mut self) {
-        self.context.current_frame_start = ::sillyecs::Instant::now();
+    ///
+    /// Returns the frame delta in seconds, for the fixed-step accumulators: the phase hooks
+    /// overwrite the context's delta time with their own.
+    fn on_begin_frame(&mut self) -> f32 {
+        let now = ::sillyecs::Instant::now();
+        self.delta_timers.this_frame_start = now;
+        self.context.current_frame_start = now;
+        self.context.last_frame_start = self.delta_timers.last_frame_start;
         if self.context.frame_number == 0 {
             self.context.delta_time_secs = 0.0;
         } else {
-            self.context.delta_time_secs = (self.context.current_frame_start - self.context.last_frame_start).as_secs_f32();
+            self.context.delta_time_secs = (now - self.delta_timers.last_frame_start).as_secs_f32();
         }
         self.context.frame_number = self.context.frame_number.wrapping_add(1);
+        self.context.delta_time_secs
     }
 
     /// Runs a per-frame update of the frame context at the end of a frame.
     fn on_end_frame(&mut self) {
-        self.context.last_frame_start = self.context.current_frame_start;
+        self.delta_timers.last_frame_start = self.delta_timers.this_frame_start;
     }
     {%- for phase in ecs.phases %}
 
@@ -594,7 +604,11 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
         Q: WorldCommandSender + WorldCommandReceiver,
         Self: WorldUserCommandHandler<UserCommand = <Q as WorldUserCommand>::UserCommand>,
     {
+        {%- if ecs.phases | selectattr("fixed") | rejectattr("manual") | list | length > 0 %}
+        let frame_delta_secs = self.on_begin_frame();
+        {%- else %}
         self.on_begin_frame();
+        {%- endif %}
         self.handle_commands();
 
         {%- for phase in ecs.phases %}
@@ -621,7 +635,7 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
         if self.phase_flags.is_{{ phase.name.field }}_requested() {
             // Apply fixed-time loop for phase {{ phase.name.raw }}
             self.context.fixed_time_secs = SystemPhase::{{ phase.name.field | upper }}_SECS;
-            self.fixed_accumulators.{{ phase.name.field }} += self.context.delta_time_secs;
+            self.fixed_accumulators.{{ phase.name.field }} += frame_delta_secs;
             while self.fixed_accumulators.{{ phase.name.field }} >= SystemPhase::{{ phase.name.field | upper }}_SECS {
                 self.apply_system_phase_{{ phase.name.field }}();
                 self.fixed_accumulators.{{ phase.name.field }} -= SystemPhase::{{ phase.name.field | upper }}_SECS;
@@ -631,7 +645,7 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
 
         // Apply fixed-time loop for phase {{ phase.name.raw }}
         self.context.fixed_time_secs = SystemPhase::{{ phase.name.field | upper }}_SECS;
-        self.fixed_accumulators.{{ phase.name.field }} += self.context.delta_time_secs;
+        self.fixed_accumulators.{{ phase.name.field }} += frame_delta_secs;
         while self.fixed_accumulators.{{ phase.name.field }} >= SystemPhase::{{ phase.name.field | upper }}_SECS {
             self.apply_system_phase_{{ phase.name.field }}();
             self.fixed_accumulators.{{ phase.name.field }} -= SystemPhase::{{ phase.name.field | upper }}_SECS;
@@ -666,7 +680,11 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
         Q: WorldCommandSender + WorldCommandReceiver + Sync,
         Self: WorldUserCommandHandler<UserCommand = <Q as WorldUserCommand>::UserCommand>,
     {
+        {%- if ecs.phases | selectattr("fixed") | rejectattr("manual") | list | length > 0 %}
+        let frame_delta_secs = self.on_begin_frame();
+        {%- else %}
         self.on_begin_frame();
+        {%- endif %}
         self.handle_commands();
 
         {%- for phase in ecs.phases %}
@@ -693,7 +711,7 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
         if self.phase_flags.is_{{ phase.name.field }}_requested() {
             // Apply fixed-time loop for phase {{ phase.name.raw }}
             self.context.fixed_time_secs = SystemPhase::{{ phase.name.field | upper }}_SECS;
-            self.fixed_accumulators.{{ phase.name.field }} += self.context.delta_time_secs;
+            self.fixed_accumulators.{{ phase.name.field }} += frame_delta_secs;
             while self.fixed_accumulators.{{ phase.name.field }} >= SystemPhase::{{ phase.name.field | upper }}_SECS {
                 self.par_apply_system_phase_{{ phase.name.field }}();
                 self.fixed_accumulators.{{ phase.name.field }} -= SystemPhase::{{ phase.name.field | upper }}_SECS;
@@ -703,7 +721,7 @@ impl<E, Q> {{ world.name.type }}<E, Q> {
 
         // Apply fixed-time loop for phase {{ phase.name.raw }}
         self.context.fixed_time_secs = SystemPhase::{{ phase.name.field | upper }}_SECS;
-        self.fixed_accumulators.{{ phase.name.field }} += self.context.delta_time_secs;
+        self.fixed_accumulators.{{ phase.name.field }} += frame_delta_secs;
         while self.fixed_accumulators.{{ phase.name.field }} >= SystemPhase::{{ phase.name.field | upper }}_SECS {
             self.par_apply_system_phase_{{ phase.name.field }}();
             self.fixed_accumulators.{{ phase.name.field }} -= SystemPhase::{{ phase.name.field | upper }}_SECS;
@@ -1461,6 +1479,10 @@ struct FixedAccumulators {
 #[derive(Debug, Clone)]
 {{ lint_allows }}
 struct DeltaTimers {
+    /// The start time of the current frame. Phase hooks never touch it, unlike the context's.
+    this_frame_start: ::sillyecs::Instant,
+    /// The start time of the previous frame. Phase hooks never touch it, unlike the context's.
+    last_frame_start: ::sillyecs::Instant,
     {%- for phase in ecs.phases %}
     /// The current start time for the [`{{ phase.name.raw }}`](SystemPhase::{{ phase.name.raw }}) phase.
     current_{{ phase.name.field }}_start: ::sillyecs::Instant,
@@ -1474,6 +1496,8 @@ impl Default for DeltaTimers {
     fn default() -> Self {
         let now = ::sillyecs::Instant::now();
         Self {
+            this_frame_start: now,
+            last_frame_start: now,
             {%- for phase in ecs.phases %}
             current_{{ phase.name.field }}_start: now,
             previous_{{ phase.name.field }}_start: now,

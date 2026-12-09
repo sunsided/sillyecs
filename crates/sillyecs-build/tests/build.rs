@@ -595,6 +595,71 @@ systems:
     }
 }
 
+/// Issue #98: a phase declared twice must be rejected at validation time instead of
+/// surfacing later as a compile error in the generated code.
+#[test]
+fn duplicate_phase_name_is_rejected() {
+    const YAML: &str = r#"
+components:
+  - name: Position
+archetypes:
+  - name: Particle
+    components: [Position]
+worlds:
+  - name: Main
+    archetypes: [Particle]
+phases:
+  - name: Update
+  - name: Update
+systems:
+  - name: Tick
+    phase: Update
+    outputs: [Position]
+"#;
+
+    let Err(err) = EcsCode::generate(BufReader::new(YAML.as_bytes())) else {
+        panic!("duplicate phase name must fail");
+    };
+
+    match err {
+        EcsError::DuplicatePhase(name) => assert_eq!(name, "Update"),
+        other => panic!("expected DuplicatePhase, got {other:?}"),
+    }
+}
+
+/// Issue #98: a world declared twice must be rejected at validation time instead of
+/// surfacing later as a compile error in the generated code.
+#[test]
+fn duplicate_world_name_is_rejected() {
+    const YAML: &str = r#"
+components:
+  - name: Position
+archetypes:
+  - name: Particle
+    components: [Position]
+worlds:
+  - name: Main
+    archetypes: [Particle]
+  - name: Main
+    archetypes: [Particle]
+phases:
+  - name: Update
+systems:
+  - name: Tick
+    phase: Update
+    outputs: [Position]
+"#;
+
+    let Err(err) = EcsCode::generate(BufReader::new(YAML.as_bytes())) else {
+        panic!("duplicate world name must fail");
+    };
+
+    match err {
+        EcsError::DuplicateWorld(name) => assert_eq!(name, "Main"),
+        other => panic!("expected DuplicateWorld, got {other:?}"),
+    }
+}
+
 /// The `CreateSystem<..>` bounds of `new_with_events` must be joined with `+` once a world
 /// has more than one system; otherwise the generated world does not parse.
 #[test]

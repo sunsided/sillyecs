@@ -19,6 +19,8 @@
 #     iterate (`Decoration`), and an input-free column of one it does iterate (`Particle`). It
 #     shares the parallel `Update` group with `Tint`, which writes another `Decoration` column.
 #     `Step` reads `Position` from `Decoration` while writing it in the archetypes it iterates.
+#   - a second world (`Sim`, one archetype): world-independent items must be emitted
+#     once, not once per world (issue #97)
 #   - infallible systems (`fallible: false`) without an `Error` type, one stateless (`Spin`)
 #     and one stateful (`Draw`), in both the sequential and the parallel runners (issue #80)
 
@@ -52,6 +54,8 @@ views:
 worlds:
   - name: Main
     archetypes: [Particle, LivingParticle, Decoration]
+  - name: Sim
+    archetypes: [Decoration]
 
 phases:
   - name: Boot
