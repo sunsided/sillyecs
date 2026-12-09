@@ -4,6 +4,7 @@
 /// the generated `WorldCommand<U>`, so a queue only needs to implement this trait. Because it
 /// doesn't depend on any generated type, a generic queue can implement it once for every command
 /// type, e.g. `impl<C> CommandSender for MyQueue<C> { type Command = C; ... }`.
+/// [`CommandQueue`](crate::CommandQueue) is such a queue, ready to use.
 pub trait CommandSender {
     /// The commands this queue carries.
     type Command;

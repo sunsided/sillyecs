@@ -17,6 +17,8 @@
 #     of very different sizes; they must not trip `clippy::large_enum_variant` (issue #76)
 #   - a second world (`Sim`, one archetype): world-independent items must be emitted
 #     once, not once per world (issue #97)
+#   - infallible systems (`fallible: false`) without an `Error` type, one stateless (`Spin`)
+#     and one stateful (`Draw`), in both the sequential and the parallel runners (issue #80)
 
 allow_unsafe: false
 
@@ -78,17 +80,23 @@ systems:
   - name: Spin
     phase: FixedUpdate
     stateless: true
+    fallible: false
     outputs: [Sprite]
 
   - name: Heal
     phase: Update
     commands: true
     states:
+      # `Input` gates `Heal` and counts its phase hooks (issue #93).
       - use: Input
+        check: read
+        begin_phase: write
+        end_phase: write
     outputs: [Health]
 
   - name: Draw
     phase: Render
+    fallible: false
     entities: true
     inputs: [Position, Sprite]
     states:

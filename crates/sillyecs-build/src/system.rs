@@ -64,6 +64,10 @@ pub struct System {
     /// `*SystemData` struct and a blanket `CreateSystem` impl, so no user factory needs to cover them.
     #[serde(default)]
     pub stateless: bool,
+    /// Whether the system's hooks can fail. Fallible systems declare an `Error` type and their
+    /// `on_begin_phase`/`on_end_phase` hooks return `Result`; infallible ones return `()`.
+    #[serde(default = "System::default_fallible")]
+    pub fallible: bool,
     /// The phase in which to run the system.
     pub phase: SystemPhaseRef,
     /// The optional input components to the system.
@@ -160,6 +164,11 @@ fn set_default_state(state: &mut Option<AccessType>, default: AccessType) {
 }
 
 impl System {
+    /// The default of [`System::fallible`]: systems are fallible unless they opt out.
+    const fn default_fallible() -> bool {
+        true
+    }
+
     pub(crate) fn finish_dependencies(&mut self) {
         self.dependencies.clear();
 
@@ -352,6 +361,9 @@ pub struct SystemPhase {
     #[serde(default, skip_serializing, rename(deserialize = "fixed"))]
     pub fixed_input: FixedTiming,
     /// Indicates that this phase is manually called and will never be executed automatically.
+    ///
+    /// Mutually exclusive with `fixed` and [`on_request`](Self::on_request): both only take
+    /// effect in the automatic frame loop, so the build rejects either combination.
     #[serde(default)]
     pub manual: bool,
     /// Indicates that this phase is conditionally executed on a request.
@@ -380,12 +392,34 @@ pub enum FixedTiming {
     FixedSecs(f32),
 }
 
+/// Reads the text of a `fixed` phase setting.
+///
+/// A boolean is read as its text, so that `fixed: true` also works in formats that type it as a
+/// boolean (NOVA). YAML gives the text for every plain scalar.
+struct FixedTimingText;
+
+impl serde::de::Visitor<'_> for FixedTimingText {
+    type Value = String;
+
+    fn expecting(&self, formatter: &mut Formatter) -> std::fmt::Result {
+        formatter.write_str("`true` or a timing such as `60 Hz` or `0.01666 s`")
+    }
+
+    fn visit_str<E>(self, v: &str) -> Result<Self::Value, E> {
+        Ok(v.to_owned())
+    }
+
+    fn visit_bool<E>(self, v: bool) -> Result<Self::Value, E> {
+        Ok(v.to_string())
+    }
+}
+
 impl<'de> Deserialize<'de> for FixedTiming {
     fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
     where
         D: Deserializer<'de>,
     {
-        let str = String::deserialize(deserializer)?;
+        let str = deserializer.deserialize_string(FixedTimingText)?;
         let str = str.to_ascii_lowercase();
         if str.is_empty() {
             Ok(FixedTiming::None)

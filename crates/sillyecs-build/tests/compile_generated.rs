@@ -8,8 +8,7 @@
 //! Each fixture under `tests/fixtures/<name>/` is a pair of files:
 //! - `ecs.yaml` - the YAML input to `EcsCode::generate`
 //! - `user.rs`  - hand-written user-side stubs (component data, system data,
-//!   `Apply<X>System` impls, `WorldCommandQueue` impl, `EntityLocationMap`
-//!   alias).
+//!   `Apply<X>System` impls, command queue, `EntityLocationMap` alias).
 //! - `runtime.rs` (optional) - `#[test]`s against the generated world, compiled
 //!   as a `#[cfg(test)]` module so they exercise behavior, not just types.
 //!
@@ -68,6 +67,11 @@ fn full_coverage_fixture_compiles_with_bare_names() {
 #[test]
 fn full_coverage_fixture_compiles_with_include_macro() {
     run_fixture("full_coverage", Layout::Macro);
+}
+
+#[test]
+fn no_user_commands_fixture_compiles() {
+    run_fixture("no_user_commands", Layout::Paths);
 }
 
 fn run_fixture(fixture_name: &str, layout: Layout) {
