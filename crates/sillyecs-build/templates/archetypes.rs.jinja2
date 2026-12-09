@@ -139,8 +139,9 @@ pub trait HasComponent<T: Component> {
 }
 
 /// An enumeration holding variants for entities.
+// Variant sizes follow the user's component sizes; boxing would cost an allocation per entity.
 #[derive(Debug, Clone)]
-#[allow(dead_code)]
+#[allow(dead_code, clippy::large_enum_variant)]
 {{ lint_allows }}
 pub enum ArchetypeEntity {
     {%- for archetype in ecs.archetypes %}
@@ -154,8 +155,9 @@ pub enum ArchetypeEntity {
 }
 
 /// An enumeration holding variants for entity data, e.g. when spawning entities.
+// Variant sizes follow the user's component sizes; boxing would cost an allocation per entity.
 #[derive(Debug, Clone)]
-#[allow(dead_code)]
+#[allow(dead_code, clippy::large_enum_variant)]
 {{ lint_allows }}
 pub enum ArchetypeEntityData {
     {%- for archetype in ecs.archetypes %}

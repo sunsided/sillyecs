@@ -1,5 +1,6 @@
 /// A command in the [`World`](::sillyecs::World).
-#[allow(dead_code)]
+// Variant sizes follow the user's component sizes; boxing would cost an allocation per spawn.
+#[allow(dead_code, clippy::large_enum_variant)]
 {{ lint_allows }}
 pub enum WorldCommand<UserCommand> {
     /// Spawn an entity.
