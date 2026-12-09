@@ -426,6 +426,65 @@ one of the system's `outputs` from an archetype the system iterates, since that 
 borrowed mutably; use the `outputs` slice instead. Reading the `inputs` or other columns of an
 iterated archetype is allowed.
 
+#### Reading Peer Rows of the Iterated Archetype
+
+The same mechanism gives a system read-only access to the *other* entities of the archetype it
+iterates, such as traffic cars steering around each other. List the archetype under `reads` with
+components that are not among the system's `outputs`:
+
+```yaml
+systems:
+  - name: Avoid
+    phase: FixedUpdate
+    inputs: [TrackPosition]
+    outputs: [Steering]
+    reads:
+      - archetype: Car
+        components: [TrackPosition, Speed]
+```
+
+Assuming only `Car` holds `Steering`, `apply_many` is called once per step, with the full `Car`
+columns.
+The read slices view those same columns, so row `i` of `car_reads` is the same entity as row `i`
+of `track_positions` and `steerings`:
+
+```rust
+impl ApplyAvoidSystem for AvoidSystem {
+    type Error = Infallible;
+
+    fn apply_many(
+        &mut self,
+        track_positions: &[TrackPositionComponent],
+        steerings: &mut [SteeringComponent],
+        car_reads: AvoidCarReads<'_>,
+    ) {
+        for (i, (own, steering)) in track_positions.iter().zip(steerings).enumerate() {
+            let others = car_reads.track_positions.iter().zip(car_reads.speeds);
+            for (j, (other, speed)) in others.enumerate() {
+                if i == j {
+                    continue; // Row `i` of `car_reads` is this car.
+                }
+                // Steer away from `other`, taking its `speed` into account ...
+            }
+        }
+    }
+}
+```
+
+`apply_many` is called once per iterated archetype. The alignment holds only in the call for the
+archetype named under `reads`: if other archetypes also hold all of the system's `inputs` and
+`outputs`, their calls get their own columns while the read slices still view `Car`. The default
+`apply_many` passes the whole `car_reads` to `apply_single` for every row, but not the row's
+index, so peer reads that need to skip the current entity belong in `apply_many`.
+
+This is the answer to reading peer rows: no separate mechanism exists. A row index is valid only
+within the call it was read in, which is enough for a spatial index of row numbers rebuilt on every
+step instead of copied components. Spawns append rows, and despawns swap-remove them, moving the
+archetype's last entity into the freed row. Queued spawn and despawn commands are handled before
+and after phases, never between system runs; calls such as `despawn_by_id` act on the world
+directly. There is no generation counter to detect stale indices kept across calls; keep
+`EntityId`s instead.
+
 ### Singleton Archetypes
 
 An archetype with `singleton: true` holds at most one entity, such as the player or the camera.
