@@ -116,10 +116,10 @@ To use them, add this to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-sillyecs = "0.3.0"
+sillyecs = "0.4.0"
 
 [build-dependencies]
-sillyecs-build = "0.3.0"
+sillyecs-build = "0.4.0"
 ```
 
 The generated code is `include!`d into your crate and refers to `::sillyecs` by path, so `sillyecs`
@@ -138,7 +138,7 @@ runs the parallel phase runners on the current thread.
 
 ```toml
 [dependencies]
-sillyecs = { version = "0.3.0", features = ["wasm"] }
+sillyecs = { version = "0.4.0", features = ["wasm"] }
 ```
 
 ## Usage
@@ -325,7 +325,7 @@ file. The configuration is checked against the bundled schema
 
 ```toml
 [build-dependencies]
-sillyecs-build = { version = "0.3.0", features = ["nova"] }
+sillyecs-build = { version = "0.4.0", features = ["nova"] }
 ```
 
 ```rust
