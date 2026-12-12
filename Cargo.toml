@@ -6,7 +6,7 @@ default-members = ["crates/*"]
 [workspace.package]
 edition = "2024"
 rust-version = "1.85"
-license = "EUPL-1.2"
+license = "EUPL-1.2 OR MIT OR Apache-2.0"
 homepage = "https://github.com/sunsided/sillyecs"
 repository = "https://github.com/sunsided/sillyecs.git"
 readme = "README.md"

@@ -4,7 +4,7 @@ A zero-overhead, compile-time-scheduled archetype ECS in Rust.
 Started as a silly little ECS implementation, strives to be more.
 
 [![Crates.io](https://img.shields.io/crates/v/sillyecs)](https://crates.io/crates/sillyecs)
-[![License](https://img.shields.io/badge/license-EUPL--1.2-blue.svg)](https://github.com/sunsided/sillyecs/blob/main/LICENSE.md)
+[![License](https://img.shields.io/badge/license-EUPL--1.2%20OR%20MIT%20OR%20Apache--2.0-blue.svg)](https://github.com/sunsided/sillyecs#license)
 
 ## Table of Contents
 
@@ -27,6 +27,7 @@ Started as a silly little ECS implementation, strives to be more.
   - [Entities or States for Bulk Data](#entities-or-states-for-bulk-data)
 - [Examples](#examples)
   - [WGPU Shader Compilation](#wgpu-shader-compilation)
+- [License](#license)
 
 <!-- END doctoc generated TOC please keep comment here to allow auto update -->
 
@@ -948,3 +949,13 @@ where
     world.apply_system_phase_wgpu_reinit();
 }
 ```
+
+## License
+
+Licensed under any of
+
+- European Union Public Licence 1.2 ([`LICENSE-EUPL`](https://github.com/sunsided/sillyecs/blob/main/LICENSE-EUPL))
+- MIT license ([`LICENSE-MIT`](https://github.com/sunsided/sillyecs/blob/main/LICENSE-MIT))
+- Apache License 2.0 ([`LICENSE-APACHE`](https://github.com/sunsided/sillyecs/blob/main/LICENSE-APACHE))
+
+at your option (`EUPL-1.2 OR MIT OR Apache-2.0`).
