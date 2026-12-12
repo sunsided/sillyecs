@@ -1,4 +1,4 @@
-//! Build-time dependency of `sillyecs`, a silly little Archetype ECS system.
+//! Build-script code generator for `sillyecs`, the zero-overhead, compile-time-scheduled archetype ECS.
 
 mod archetype;
 mod code;

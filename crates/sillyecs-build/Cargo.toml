@@ -1,6 +1,6 @@
 [package]
 name = "sillyecs-build"
-description = "A silly little compile-time generated archetype ECS in Rust"
+description = "Build-script code generator for sillyecs, the zero-overhead, compile-time-scheduled archetype ECS"
 keywords = ["ecs", "archetype", "game-development"]
 categories = ["game-development", "game-engines", "development-tools::build-utils"]
 version = "0.4.0"
